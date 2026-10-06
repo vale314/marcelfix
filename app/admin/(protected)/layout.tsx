@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 
+import { AdminHeader } from "@/components/admin/admin-header";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { createClient } from "@/lib/supabase/server";
 
 type AdminProtectedLayoutProps = {
@@ -23,5 +25,12 @@ export default async function AdminProtectedLayout({
     redirect("/admin/mfa");
   }
 
-  return children;
+  return (
+    <div className="min-h-screen bg-slate-50">
+      <AdminSidebar />
+      <AdminHeader />
+
+      <div className="pt-16 lg:pl-64">{children}</div>
+    </div>
+  );
 }

@@ -1,36 +1,125 @@
-import { adminLogout } from "@/features/auth/actions/admin-logout";
+import { FileCheck2, MapPin, MousePointerClick, Users } from "lucide-react";
+import { Suspense } from "react";
 
-export default function AdminHomePage() {
+import { ActivityChart } from "@/features/admin/metrics/components/activity-chart";
+import { EmployeeActivityTable } from "@/features/admin/metrics/components/employee-activity-table";
+import { MetricCard } from "@/features/admin/metrics/components/metric-card";
+import { MetricsFilters } from "@/features/admin/metrics/components/metrics-filters";
+import {
+  resolveMetricsFilters,
+  type MetricsSearchParams,
+} from "@/features/admin/metrics/lib/resolve-metrics-filters";
+import { getMetricsSummary } from "@/features/admin/metrics/queries/get-metrics-summary";
+import { getPeriodActivity } from "@/features/admin/metrics/queries/get-period-activity";
+import { createClient } from "@/lib/supabase/server";
+
+type AdminHomePageProps = {
+  searchParams: Promise<MetricsSearchParams>;
+};
+
+export default async function AdminHomePage({
+  searchParams,
+}: AdminHomePageProps) {
+  const resolvedSearchParams = await searchParams;
+  const filters = resolveMetricsFilters(resolvedSearchParams);
+  const supabase = await createClient();
+
+  const [branchesResult, employeesResult, summary, periodActivity] =
+    await Promise.all([
+      supabase
+        .from("sucursales")
+        .select("id, nombre")
+        .eq("activo", true)
+        .order("nombre"),
+      supabase
+        .from("empleados")
+        .select("id, nombre_completo")
+        .eq("activo", true)
+        .order("nombre_completo"),
+      getMetricsSummary(filters),
+      getPeriodActivity(filters),
+    ]);
+
+  if (branchesResult.error) {
+    throw new Error(
+      `No fue posible consultar las sucursales: ${branchesResult.error.message}`,
+    );
+  }
+
+  if (employeesResult.error) {
+    throw new Error(
+      `No fue posible consultar los empleados: ${employeesResult.error.message}`,
+    );
+  }
+
+  const branches = branchesResult.data.map((branch) => ({
+    id: branch.id,
+    name: branch.nombre,
+  }));
+
+  const employees = employeesResult.data.map((employee) => ({
+    id: employee.id,
+    name: employee.nombre_completo,
+  }));
+
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-10">
-      <div className="mx-auto max-w-6xl">
-        <section className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-start">
-            <div>
-              <p className="text-sm font-semibold text-[var(--primary)]">
-                MarcelFix Administrador
-              </p>
+    <main className="min-h-[calc(100vh-4rem)] bg-slate-50 px-6 py-8 xl:px-8">
+      <div className="mx-auto max-w-[1200px] space-y-6">
+        <header>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-950">
+            Métricas
+          </h1>
 
-              <h1 className="mt-2 text-3xl font-semibold text-[var(--foreground)]">
-                Acceso confirmado
-              </h1>
+          <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
+            Consulta la actividad operativa del sistema, el trabajo realizado
+            por empleados y la comparación básica entre sucursales.
+          </p>
+        </header>
 
-              <p className="mt-3 text-[var(--muted-foreground)]">
-                La sesión está protegida con correo, contraseña y verificación
-                en dos pasos.
-              </p>
-            </div>
+        <Suspense
+          fallback={
+            <div className="h-32 animate-pulse rounded-xl border border-slate-200 bg-white" />
+          }
+        >
+          <MetricsFilters branches={branches} employees={employees} />
+        </Suspense>
 
-            <form action={adminLogout}>
-              <button
-                type="submit"
-                className="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
-              >
-                Cerrar sesión
-              </button>
-            </form>
-          </div>
+        <section
+          aria-label="Resumen general"
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          <MetricCard
+            title="Acciones realizadas"
+            value={summary.actions}
+            icon={MousePointerClick}
+            tone="blue"
+          />
+
+          <MetricCard
+            title="Folios entregados"
+            value={summary.deliveredFolios}
+            icon={FileCheck2}
+            tone="gray"
+          />
+
+          <MetricCard
+            title="Empleados activos"
+            value={summary.employeesWithActivity}
+            icon={Users}
+            tone="orange"
+          />
+
+          <MetricCard
+            title="Sucursales con actividad"
+            value={summary.branchesWithActivity}
+            icon={MapPin}
+            tone="violet"
+          />
         </section>
+
+        <ActivityChart data={summary.activityByDay} />
+
+        <EmployeeActivityTable rows={periodActivity.employees} />
       </div>
     </main>
   );
