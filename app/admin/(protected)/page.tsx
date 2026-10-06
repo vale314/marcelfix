@@ -12,6 +12,8 @@ import {
 import { getMetricsSummary } from "@/features/admin/metrics/queries/get-metrics-summary";
 import { getPeriodActivity } from "@/features/admin/metrics/queries/get-period-activity";
 import { createClient } from "@/lib/supabase/server";
+import { BranchActivityTable } from "@/features/admin/metrics/components/branch-activity-table";
+import { MetricsCriteria } from "@/features/admin/metrics/components/metrics-criteria";
 
 type AdminHomePageProps = {
   searchParams: Promise<MetricsSearchParams>;
@@ -120,6 +122,9 @@ export default async function AdminHomePage({
         <ActivityChart data={summary.activityByDay} />
 
         <EmployeeActivityTable rows={periodActivity.employees} />
+        <BranchActivityTable rows={periodActivity.branches} />
+
+        <MetricsCriteria />
       </div>
     </main>
   );
