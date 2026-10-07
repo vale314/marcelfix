@@ -27,6 +27,25 @@ export function hashAccessCode(value: string, scope: AccessCodeScope) {
   return createHmac("sha256", secret).update(`${scope}:${value}`).digest("hex");
 }
 
+export function verifyAccessCode(
+  value: string,
+  storedHash: string,
+  scope: AccessCodeScope,
+) {
+  if (!isValidAccessCode(value) || !accessCodeHashPattern.test(storedHash)) {
+    return false;
+  }
+
+  const expectedHash = Buffer.from(storedHash, "hex");
+
+  const receivedHash = Buffer.from(hashAccessCode(value, scope), "hex");
+
+  return (
+    expectedHash.length === receivedHash.length &&
+    timingSafeEqual(expectedHash, receivedHash)
+  );
+}
+
 export function recoverAccessCode(storedHash: string, scope: AccessCodeScope) {
   if (!accessCodeHashPattern.test(storedHash)) {
     return null;
