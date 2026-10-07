@@ -2,6 +2,7 @@ import { CalendarDays, Clock3, KeyRound, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { TechnicianOverview } from "@/features/admin/technicians/queries/get-technician-overview";
+import { AccessCodeDisplay } from "@/features/admin/access-codes/components/access-code-display";
 
 type TechnicianInformationCardProps = {
   technician: TechnicianOverview;
@@ -79,9 +80,7 @@ export function TechnicianInformationCard({
             </p>
 
             <div className="mt-1 flex items-center gap-3">
-              <p className="font-mono text-sm font-semibold tracking-[0.3em] text-slate-950">
-                ••••
-              </p>
+              <AccessCodeDisplay scope="technician" entityId={technician.id} />
 
               {changeNipControl}
             </div>

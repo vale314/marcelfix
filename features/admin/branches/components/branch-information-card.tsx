@@ -8,6 +8,7 @@ import {
 import type { ReactNode } from "react";
 
 import type { BranchOverview } from "@/features/admin/branches/queries/get-branch-overview";
+import { AccessCodeDisplay } from "@/features/admin/access-codes/components/access-code-display";
 
 type BranchInformationCardProps = {
   branch: BranchOverview;
@@ -89,9 +90,7 @@ export function BranchInformationCard({
             </p>
 
             <div className="mt-1 flex items-center gap-3">
-              <p className="font-mono text-sm font-semibold tracking-[0.3em] text-slate-950">
-                ••••
-              </p>
+              <AccessCodeDisplay scope="branch" entityId={branch.id} />
 
               {changePinControl}
             </div>
