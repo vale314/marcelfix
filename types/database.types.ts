@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.18"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       auditorias_empleados: {
@@ -326,6 +351,7 @@ export type Database = {
           descripcion_problema: string
           entregado_en: string | null
           entregado_por_empleado_id: string | null
+          es_urgente: boolean
           estado_global: Database["public"]["Enums"]["estado_global_folio"]
           folio: string
           fuente_identificacion: Database["public"]["Enums"]["fuente_identificacion"]
@@ -350,6 +376,7 @@ export type Database = {
           descripcion_problema: string
           entregado_en?: string | null
           entregado_por_empleado_id?: string | null
+          es_urgente?: boolean
           estado_global?: Database["public"]["Enums"]["estado_global_folio"]
           folio?: string
           fuente_identificacion?: Database["public"]["Enums"]["fuente_identificacion"]
@@ -374,6 +401,7 @@ export type Database = {
           descripcion_problema?: string
           entregado_en?: string | null
           entregado_por_empleado_id?: string | null
+          es_urgente?: boolean
           estado_global?: Database["public"]["Enums"]["estado_global_folio"]
           folio?: string
           fuente_identificacion?: Database["public"]["Enums"]["fuente_identificacion"]
@@ -741,7 +769,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      crear_recepcion_v1: {
+        Args: {
+          p_anticipo: Json
+          p_cliente: Json
+          p_cotizado_en: string
+          p_empleado_id: string
+          p_equipo: Json
+          p_estado_fisico: Json
+          p_folio_id: string
+          p_fotografias: Json
+          p_reparaciones: Json
+          p_seguridad: Json
+          p_sucursal_id: string
+          p_tecnico_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       direccion_traslado: "sucursal_a_taller" | "taller_a_sucursal"
@@ -892,6 +936,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       direccion_traslado: ["sucursal_a_taller", "taller_a_sucursal"],
