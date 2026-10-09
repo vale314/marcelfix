@@ -11,15 +11,17 @@ import type {
   ReceptionQuotation,
 } from "@/features/employee/reception/components/quotation-step";
 import {
+  LIVE_QUOTATION_EVENTS,
+  LIVE_QUOTATION_REQUESTS_CHANNEL,
   getLiveQuotationResponseChannel,
   type LiveQuotationRequestPayload,
 } from "@/features/quotations/lib/live-quotation-protocol";
 import { createClient } from "@/lib/supabase/client";
 
-const requestChannelName = "marcelfix:quotation-requests:v1";
-const requestEvent = "request";
-const responseEvent = "response";
-const closedEvent = "closed";
+const requestChannelName = LIVE_QUOTATION_REQUESTS_CHANNEL;
+const requestEvent = LIVE_QUOTATION_EVENTS.request;
+const responseEvent = LIVE_QUOTATION_EVENTS.response;
+const closedEvent = LIVE_QUOTATION_EVENTS.closed;
 
 type LiveQuotationRequestInput = Parameters<
   typeof createLiveQuotationRequest
