@@ -1,8 +1,7 @@
 "use client";
 
 import { Camera, ImagePlus, Trash2 } from "lucide-react";
-import { useEffect, useState, type ChangeEvent } from "react";
-
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 export const MAX_RECEPTION_PHOTOS = 4;
 
 export type PhysicalConditionInformation = {
@@ -262,29 +261,32 @@ type PhotoPreviewProps = {
 };
 
 function PhotoPreview({ photo, index, onRemove }: PhotoPreviewProps) {
-  const [previewUrl, setPreviewUrl] = useState("");
+  const imageRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    const nextPreviewUrl = URL.createObjectURL(photo);
-    setPreviewUrl(nextPreviewUrl);
+    const image = imageRef.current;
+
+    if (!image) {
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(photo);
+    image.src = previewUrl;
 
     return () => {
-      URL.revokeObjectURL(nextPreviewUrl);
+      image.removeAttribute("src");
+      URL.revokeObjectURL(previewUrl);
     };
   }, [photo]);
 
   return (
     <div className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
-      {previewUrl && (
-        <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={previewUrl}
-            alt={`Fotografía de recepción ${index + 1}`}
-            className="h-full w-full object-cover"
-          />
-        </>
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={imageRef}
+        alt={`Fotografía de recepción ${index + 1}`}
+        className="h-full w-full object-cover"
+      />
 
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-slate-950/65 px-3 py-2">
         <span className="text-xs font-semibold text-white">

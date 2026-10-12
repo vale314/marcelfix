@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { getQuotationRequestReference } from "@/features/quotations/lib/live-quotation-protocol";
 import { useWorkshopQuotations } from "@/features/technician/quotations/components/workshop-quotations-provider";
 
@@ -161,21 +163,31 @@ export function WorkshopQuotationRequests() {
                       </p>
                     </div>
 
-                    <dl className="space-y-1 text-xs text-slate-500 sm:shrink-0 sm:text-right">
-                      <div>
-                        <dt className="inline font-medium">Solicitada: </dt>
-                        <dd className="inline">
-                          {dateFormatter.format(new Date(request.createdAt))}
-                        </dd>
-                      </div>
+                    <div className="flex flex-col gap-3 sm:shrink-0 sm:items-end">
+                      <dl className="space-y-1 text-xs text-slate-500 sm:text-right">
+                        <div>
+                          <dt className="inline font-medium">Solicitada: </dt>
+                          <dd className="inline">
+                            {dateFormatter.format(new Date(request.createdAt))}
+                          </dd>
+                        </div>
 
-                      <div>
-                        <dt className="inline font-medium">Vence: </dt>
-                        <dd className="inline">
-                          {dateFormatter.format(new Date(request.expiresAt))}
-                        </dd>
-                      </div>
-                    </dl>
+                        <div>
+                          <dt className="inline font-medium">Vence: </dt>
+                          <dd className="inline">
+                            {dateFormatter.format(new Date(request.expiresAt))}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <Link
+                        href={`/tecnico/cotizaciones/${request.requestId}`}
+                        aria-label={`Cotizar ahora: ${getQuotationRequestReference(request.requestId)}`}
+                        className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-white! transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      >
+                        Cotizar ahora
+                      </Link>
+                    </div>
                   </div>
 
                   <details className="mt-4">
@@ -190,6 +202,7 @@ export function WorkshopQuotationRequests() {
                             <dt className="text-xs font-medium text-slate-500">
                               {field.label}
                             </dt>
+
                             <dd className="mt-1 break-words text-sm text-slate-900">
                               {field.value || "No indicado"}
                             </dd>

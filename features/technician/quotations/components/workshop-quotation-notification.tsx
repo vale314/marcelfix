@@ -2,10 +2,128 @@
 
 import Link from "next/link";
 import { BellRing, X } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getQuotationRequestReference } from "@/features/quotations/lib/live-quotation-protocol";
 import { useWorkshopQuotations } from "@/features/technician/quotations/components/workshop-quotations-provider";
+
+function playNotificationTone(context: AudioContext) {
+  const start = context.currentTime + 0.02;
+
+  const notes = [
+    { frequency: 880, offset: 0 },
+    { frequency: 1174.66, offset: 0.2 },
+  ];
+
+  for (const note of notes) {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+
+    const noteStart = start + note.offset;
+    const noteEnd = noteStart + 0.18;
+
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(note.frequency, noteStart);
+
+    gain.gain.setValueAtTime(0, noteStart);
+    gain.gain.linearRampToValueAtTime(0.08, noteStart + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, noteEnd - 0.01);
+    gain.gain.linearRampToValueAtTime(0, noteEnd);
+
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      gain.disconnect();
+    };
+
+    oscillator.start(noteStart);
+    oscillator.stop(noteEnd);
+  }
+}
+
+function useQuotationNotificationSound(requestId: string | undefined) {
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const playedRequestIdsRef = useRef(new Set<string>());
+  const pendingRequestIdRef = useRef<string | null>(null);
+
+  const playPendingSound = useCallback(() => {
+    const context = audioContextRef.current;
+    const pendingId = pendingRequestIdRef.current;
+
+    if (
+      !context ||
+      context.state !== "running" ||
+      !pendingId ||
+      playedRequestIdsRef.current.has(pendingId)
+    ) {
+      return;
+    }
+
+    try {
+      playNotificationTone(context);
+
+      playedRequestIdsRef.current.add(pendingId);
+      pendingRequestIdRef.current = null;
+    } catch {
+      // Un fallo de audio no interrumpe la notificación.
+    }
+  }, []);
+
+  useEffect(() => {
+    function enableAudio() {
+      if (typeof window.AudioContext !== "function") {
+        return;
+      }
+
+      try {
+        if (
+          !audioContextRef.current ||
+          audioContextRef.current.state === "closed"
+        ) {
+          audioContextRef.current = new window.AudioContext();
+        }
+
+        const context = audioContextRef.current;
+
+        if (context.state === "running") {
+          playPendingSound();
+          return;
+        }
+
+        void context
+          .resume()
+          .then(playPendingSound)
+          .catch(() => {
+            // Se podrá intentar habilitar el audio en la siguiente interacción.
+          });
+      } catch {
+        // La notificación visual sigue funcionando.
+      }
+    }
+
+    window.addEventListener("click", enableAudio);
+    window.addEventListener("keydown", enableAudio);
+
+    return () => {
+      window.removeEventListener("click", enableAudio);
+      window.removeEventListener("keydown", enableAudio);
+
+      const context = audioContextRef.current;
+      audioContextRef.current = null;
+
+      if (context && context.state !== "closed") {
+        void context.close().catch(() => {});
+      }
+    };
+  }, [playPendingSound]);
+
+  useEffect(() => {
+    pendingRequestIdRef.current = requestId ?? null;
+    playPendingSound();
+  }, [requestId, playPendingSound]);
+}
 
 export function WorkshopQuotationNotification() {
   const { requests } = useWorkshopQuotations();
@@ -17,6 +135,8 @@ export function WorkshopQuotationNotification() {
   );
 
   const currentRequest = visibleRequests[0];
+
+  useQuotationNotificationSound(currentRequest?.request.requestId);
 
   if (!currentRequest) {
     return null;
