@@ -12,31 +12,6 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.18"
   }
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
       auditorias_empleados: {
@@ -786,6 +761,20 @@ export type Database = {
         }
         Returns: Json
       }
+      registrar_respuesta_cotizacion_v1: {
+        Args: {
+          p_accion_auditoria: string
+          p_cotizacion_id: string
+          p_folio_id: string
+          p_nip_hash: string
+          p_objetivo: string
+          p_reparacion_id: string
+          p_respuesta: string
+          p_revision: Json
+          p_sucursal_id: string
+        }
+        Returns: Json
+      }
     }
     Enums: {
       direccion_traslado: "sucursal_a_taller" | "taller_a_sucursal"
@@ -936,9 +925,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {
       direccion_traslado: ["sucursal_a_taller", "taller_a_sucursal"],

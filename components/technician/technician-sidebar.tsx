@@ -21,7 +21,7 @@ const navigationItems = [
   },
   {
     label: "Equipos",
-    href: null,
+    href: "/tecnico/equipos",
     icon: Wrench,
   },
   {

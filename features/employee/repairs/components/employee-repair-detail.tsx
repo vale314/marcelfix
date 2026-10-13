@@ -15,6 +15,8 @@ import {
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { RepairClientDecisionActions } from "@/features/employee/repairs/components/repair-client-decision-actions";
+
 import {
   folioMoney,
   folioMoneyRange,
@@ -581,8 +583,10 @@ export function EmployeeRepairDetailView({
                 : REPAIR_DETAIL_STATUS_MESSAGES[repair.state]}
             </p>
 
-            {pendingDecision && decisionActions && (
-              <div className="mt-4">{decisionActions}</div>
+            {pendingDecision && (
+              <div className="mt-4">
+                {decisionActions ?? <RepairClientDecisionActions data={data} />}
+              </div>
             )}
 
             <p className="mt-4 border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500">
