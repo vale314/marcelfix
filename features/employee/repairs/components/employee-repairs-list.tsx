@@ -22,6 +22,8 @@ import {
   type RepairListFilters,
 } from "@/features/employee/repairs/lib/repair-list";
 
+import Link from "next/link";
+
 type EmployeeRepairsListProps = {
   result: EmployeeRepairListResult;
 };
@@ -333,14 +335,13 @@ export function EmployeeRepairsList({ result }: EmployeeRepairsListProps) {
                         </td>
 
                         <td className="px-5 py-4 text-right">
-                          <button
-                            type="button"
-                            disabled
-                            title="Detalle aún no disponible"
-                            className="whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-400 disabled:cursor-not-allowed"
+                          <Link
+                            href={`/empleado/reparaciones/${item.id}`}
+                            aria-label={`Ver detalle de ${item.folio}`}
+                            className="inline-flex whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-primary transition hover:border-blue-200 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                           >
                             Ver detalle
-                          </button>
+                          </Link>
                         </td>
                       </tr>
                     );
