@@ -35,6 +35,13 @@ import {
 type EmployeeRepairDetailProps = {
   data: EmployeeRepairDetail;
   decisionActions?: ReactNode;
+  audience?: "employee" | "workshop";
+  statusMessage?: string;
+  diagnosisActions?: ReactNode;
+  evidenceActions?: ReactNode;
+  photoActions?: Readonly<Record<string, ReactNode>>;
+  workshopActions?: ReactNode;
+  relatedTechnician?: { name: string; action: string; recordedAt: string; detail: string } | null;
 };
 
 const dateFormatter = new Intl.DateTimeFormat("es-MX", {
@@ -58,17 +65,22 @@ function DetailSection({
   title,
   icon,
   children,
+  actions,
 }: {
   title: string;
   icon: ReactNode;
   children: ReactNode;
+  actions?: ReactNode;
 }) {
   return (
     <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <h2 className="flex items-center gap-2 text-base font-semibold text-slate-950">
-        <span className="shrink-0 text-primary">{icon}</span>
-        {title}
-      </h2>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-950">
+          <span className="shrink-0 text-primary">{icon}</span>
+          {title}
+        </h2>
+        {actions}
+      </div>
 
       <div className="mt-4">{children}</div>
     </section>
@@ -87,7 +99,7 @@ function BudgetAmount({ label, cents }: { label: string; cents: number }) {
   );
 }
 
-function RepairBudget({ data }: { data: EmployeeRepairDetail }) {
+function RepairBudget({ data, inWorkshop = false }: { data: EmployeeRepairDetail; inWorkshop?: boolean }) {
   const { quotation, estimate } = data;
 
   const excluded =
@@ -125,8 +137,9 @@ function RepairBudget({ data }: { data: EmployeeRepairDetail }) {
         </div>
 
         <p className="mt-4 text-xs leading-5 text-slate-500">
-          El equipo debe permanecer en sucursal hasta que el técnico cotice
-          todas las reparaciones.
+          {inWorkshop
+            ? "Está pendiente cotizar todas las reparaciones para presentar el presupuesto al cliente."
+            : "El equipo debe permanecer en sucursal hasta que el técnico cotice todas las reparaciones."}
         </p>
 
         {excluded && (
@@ -318,10 +331,18 @@ function RepairEvidencePhoto({
 export function EmployeeRepairDetailView({
   data,
   decisionActions,
+  audience = "employee",
+  statusMessage,
+  diagnosisActions,
+  evidenceActions,
+  photoActions,
+  workshopActions,
+  relatedTechnician,
 }: EmployeeRepairDetailProps) {
   const { repair } = data;
   const state = REPAIR_STATES[repair.state];
-  const folioHref = `/empleado/reparaciones/${data.folioId}`;
+  const inWorkshop = audience === "workshop";
+  const folioHref = inWorkshop ? `/tecnico/equipos/${data.folioId}` : `/empleado/reparaciones/${data.folioId}`;
   const pendingDecision = getRepairPendingDecision(data);
 
   const waitingForDiagnosis =
@@ -345,10 +366,10 @@ export function EmployeeRepairDetailView({
             <ol className="flex flex-wrap items-center gap-2">
               <li>
                 <Link
-                  href="/empleado/reparaciones"
+                  href={inWorkshop ? "/tecnico/equipos" : "/empleado/reparaciones"}
                   className="hover:text-primary hover:underline"
                 >
-                  Reparaciones
+                  {inWorkshop ? "Equipos" : "Reparaciones"}
                 </Link>
               </li>
 
@@ -376,8 +397,7 @@ export function EmployeeRepairDetailView({
           </h1>
 
           <p className="mt-2 text-sm leading-6 text-slate-500">
-            Consulta el reporte, diagnóstico, presupuesto y estado de este
-            subfolio.
+            {inWorkshop ? "Consulta y actualiza la información técnica de este subfolio." : "Consulta el reporte, diagnóstico, presupuesto y estado de este subfolio."}
           </p>
         </div>
 
@@ -469,11 +489,11 @@ export function EmployeeRepairDetailView({
 
               <dl>
                 <dt className="text-xs font-medium text-slate-500">
-                  Cotizada por
+                  {inWorkshop ? "Técnico relacionado" : "Cotizada por"}
                 </dt>
 
                 <dd className="mt-2 break-words text-sm font-medium text-slate-900">
-                  {data.quotation?.quotedBy ??
+                  {(inWorkshop ? relatedTechnician?.name : null) ?? data.quotation?.quotedBy ??
                     (data.quotation
                       ? "No indicado"
                       : "Sin cotización técnica registrada")}
@@ -481,7 +501,7 @@ export function EmployeeRepairDetailView({
 
                 {data.quotation && (
                   <dd className="mt-2 text-xs leading-5 text-slate-500">
-                    {formatDate(data.quotation.quotedAt)}
+                    {formatDate((inWorkshop ? relatedTechnician?.recordedAt : null) ?? data.quotation.quotedAt)}
                   </dd>
                 )}
               </dl>
@@ -503,6 +523,7 @@ export function EmployeeRepairDetailView({
                 : "Diagnóstico del técnico"
             }
             icon={<ClipboardCheck aria-hidden="true" className="size-5" />}
+            actions={diagnosisActions}
           >
             {repair.diagnosis?.trim() ? (
               <p className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
@@ -517,55 +538,54 @@ export function EmployeeRepairDetailView({
             )}
           </DetailSection>
 
-          {(data.photos.length > 0 ||
+          {(inWorkshop || data.photos.length > 0 ||
             repair.state !== "pendiente_cotizacion") && (
-            <DetailSection
-              title="Evidencias fotográficas de la reparación"
-              icon={<Camera aria-hidden="true" className="size-5" />}
-            >
-              <p className="text-xs text-slate-500">
-                {data.photos.length}/4 fotografías registradas en este subfolio.
-              </p>
-
-              {data.photosWarning && (
-                <p
-                  role="status"
-                  className="mt-4 rounded-lg bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-800"
-                >
-                  {data.photosWarning}
+              <DetailSection
+                title="Evidencias fotográficas de la reparación"
+                icon={<Camera aria-hidden="true" className="size-5" />}
+                actions={evidenceActions}
+              >
+                <p className="text-xs text-slate-500">
+                  {data.photos.length}/4 fotografías registradas en este subfolio.
                 </p>
-              )}
 
-              <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                {[1, 2, 3, 4].map((order) => {
-                  const photo =
-                    data.photos.find((item) => item.order === order) ?? null;
+                {data.photosWarning && (
+                  <p
+                    role="status"
+                    className="mt-4 rounded-lg bg-amber-50 px-3 py-3 text-xs leading-5 text-amber-800"
+                  >
+                    {data.photosWarning}
+                  </p>
+                )}
 
-                  return (
-                    <RepairEvidencePhoto
-                      key={`${photo?.id ?? order}-${photo?.url ?? "empty"}`}
-                      photo={photo}
-                      order={order}
-                      subfolio={repair.subfolio}
-                    />
-                  );
-                })}
-              </div>
+                <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  {[1, 2, 3, 4].map((order) => {
+                    const photo =
+                      data.photos.find((item) => item.order === order) ?? null;
 
-              {data.photos.length > 0 && (
-                <p className="mt-4 text-xs text-slate-500">
-                  Haz clic en una fotografía para abrirla en tamaño completo.
-                </p>
-              )}
-            </DetailSection>
-          )}
+                    return (
+                      <div key={`${photo?.id ?? order}-${photo?.url ?? "empty"}`}>
+                        <RepairEvidencePhoto photo={photo} order={order} subfolio={repair.subfolio} />
+                        {photo && photoActions?.[photo.id]}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {data.photos.length > 0 && (
+                  <p className="mt-4 text-xs text-slate-500">
+                    Haz clic en una fotografía para abrirla en tamaño completo.
+                  </p>
+                )}
+              </DetailSection>
+            )}
         </div>
 
         <aside
           aria-label="Presupuesto y estado de la reparación"
           className="min-w-0 space-y-5"
         >
-          <RepairBudget data={data} />
+          <RepairBudget data={data} inWorkshop={inWorkshop} />
 
           <DetailSection
             title="Estado actual"
@@ -578,12 +598,12 @@ export function EmployeeRepairDetailView({
             </span>
 
             <p className="mt-3 text-xs leading-5 text-slate-500">
-              {pendingDecision === "requote"
+              {statusMessage ?? (pendingDecision === "requote"
                 ? "La cotización inicial fue autorizada. Está pendiente la respuesta del cliente al adicional."
-                : REPAIR_DETAIL_STATUS_MESSAGES[repair.state]}
+                : REPAIR_DETAIL_STATUS_MESSAGES[repair.state])}
             </p>
 
-            {pendingDecision && (
+            {!inWorkshop && pendingDecision && (
               <div className="mt-4">
                 {decisionActions ?? <RepairClientDecisionActions data={data} />}
               </div>
@@ -598,26 +618,29 @@ export function EmployeeRepairDetailView({
             </p>
           </DetailSection>
 
-          <DetailSection
-            title="Acciones rápidas"
-            icon={<MessageCircle aria-hidden="true" className="size-5" />}
-          >
-            {whatsappHref ? (
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-              >
-                <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
-                WhatsApp del cliente
-              </a>
-            ) : (
-              <p className="text-sm leading-6 text-slate-500">
-                El teléfono registrado no permite abrir WhatsApp.
-              </p>
-            )}
-          </DetailSection>
+          {inWorkshop && workshopActions}
+          {!inWorkshop && (
+            <DetailSection
+              title="Acciones rápidas"
+              icon={<MessageCircle aria-hidden="true" className="size-5" />}
+            >
+              {whatsappHref ? (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                >
+                  <MessageCircle aria-hidden="true" className="size-4 shrink-0" />
+                  WhatsApp del cliente
+                </a>
+              ) : (
+                <p className="text-sm leading-6 text-slate-500">
+                  El teléfono registrado no permite abrir WhatsApp.
+                </p>
+              )}
+            </DetailSection>
+          )}
         </aside>
       </div>
     </div>

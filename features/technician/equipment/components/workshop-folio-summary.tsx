@@ -3,22 +3,28 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { EmployeeFolioEquipmentView } from "@/features/employee/repairs/components/employee-folio-equipment";
+import { EmployeeFolioPhysicalConditionView } from "@/features/employee/repairs/components/employee-folio-physical-condition";
 import { EmployeeFolioQuotationPrice } from "@/features/employee/repairs/components/employee-folio-quotation";
+import type { EmployeeFolioPhysicalCondition } from "@/features/employee/repairs/lib/folio-physical-condition";
+import type { EmployeeFolioSecurity } from "@/features/employee/repairs/lib/folio-security";
 import {
   folioMoney,
   getFolioFinancialPresentation,
 } from "@/features/employee/repairs/lib/folio-quotation-presentation";
 import { GLOBAL_FOLIO_STATES } from "@/features/technician/equipment/lib/equipment-list";
+import { WorkshopFolioSecurityView } from "@/features/technician/equipment/components/workshop-folio-security";
 import {
   REPAIR_STATES,
   type WorkshopFolioSummary,
 } from "@/features/technician/equipment/lib/folio-summary";
 
-export type WorkshopFolioTab = "resumen" | "equipo";
+export type WorkshopFolioTab = "resumen" | "equipo" | "estado-fisico" | "seguridad";
 
 type WorkshopFolioSummaryProps = {
   data: WorkshopFolioSummary;
   activeTab?: WorkshopFolioTab;
+  physicalCondition?: EmployeeFolioPhysicalCondition | null;
+  security?: EmployeeFolioSecurity | null;
 };
 
 const dateFormatter = new Intl.DateTimeFormat("es-MX", {
@@ -71,6 +77,8 @@ function SummaryAmount({ label, value }: { label: string; value: string }) {
 export function WorkshopFolioSummaryView({
   data,
   activeTab = "resumen",
+  physicalCondition = null,
+  security = null,
 }: WorkshopFolioSummaryProps) {
   const globalState = GLOBAL_FOLIO_STATES[data.state];
   const folioHref = `/tecnico/equipos/${data.id}`;
@@ -87,6 +95,16 @@ export function WorkshopFolioSummaryView({
       key: "equipo",
       label: "Equipo",
       href: `${folioHref}?tab=equipo`,
+    },
+    {
+      key: "estado-fisico",
+      label: "Estado físico",
+      href: `${folioHref}?tab=estado-fisico`,
+    },
+    {
+      key: "seguridad",
+      label: "Seguridad",
+      href: `${folioHref}?tab=seguridad`,
     },
   ] as const;
 
@@ -145,18 +163,37 @@ export function WorkshopFolioSummaryView({
             scroll={false}
             prefetch={false}
             aria-current={activeTab === tab.key ? "page" : undefined}
-            className={`shrink-0 border-b-2 pb-3 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              activeTab === tab.key
+            className={`shrink-0 border-b-2 pb-3 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeTab === tab.key
                 ? "border-primary font-semibold text-primary"
                 : "border-transparent text-slate-500 hover:text-primary"
-            }`}
+              }`}
           >
             {tab.label}
           </Link>
         ))}
       </nav>
 
-      {activeTab === "equipo" ? (
+      {activeTab === "estado-fisico" ? (
+        physicalCondition ? (
+          <EmployeeFolioPhysicalConditionView
+            key={data.id}
+            folio={data.folio}
+            data={physicalCondition}
+          />
+        ) : (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            No fue posible mostrar el estado físico. Actualiza la página e inténtalo nuevamente.
+          </p>
+        )
+      ) : activeTab === "seguridad" ? (
+        security ? (
+          <WorkshopFolioSecurityView key={data.id} folioId={data.id} data={security} />
+        ) : (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            No fue posible mostrar la seguridad del equipo. Actualiza la página e inténtalo nuevamente.
+          </p>
+        )
+      ) : activeTab === "equipo" ? (
         data.equipment ? (
           <EmployeeFolioEquipmentView
             folio={data.folio}
@@ -397,14 +434,14 @@ export function WorkshopFolioSummaryView({
                           </td>
 
                           <td className="px-5 py-5">
-                            <button
-                              type="button"
-                              disabled
+                            <Link
+                              href={`/tecnico/equipos/${data.id}/reparaciones/${repair.id}`}
+                              prefetch={false}
                               aria-label={`Ver detalle de ${repair.subfolio}`}
-                              className="inline-flex whitespace-nowrap rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-400 disabled:cursor-not-allowed"
+                              className="inline-flex whitespace-nowrap rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-primary hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                             >
                               Ver detalle
-                            </button>
+                            </Link>
                           </td>
                         </tr>
                       );

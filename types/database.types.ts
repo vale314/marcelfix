@@ -911,6 +911,17 @@ export type Database = {
       }
     }
     Functions: {
+      actualizar_reparacion_taller_v1: {
+        Args: {
+          p_datos: Json
+          p_folio_id: string
+          p_nip_hash: string
+          p_operacion: string
+          p_reparacion_id: string
+          p_revision: string
+        }
+        Returns: Json
+      }
       confirmar_envio_taller_v1: {
         Args: {
           p_folio_ids: string[]
