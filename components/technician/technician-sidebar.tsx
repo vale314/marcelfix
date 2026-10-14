@@ -36,7 +36,7 @@ const navigationItems = [
   },
   {
     label: "Recibir equipo",
-    href: null,
+    href: "/tecnico/recibir-equipo",
     icon: Download,
   },
   {
