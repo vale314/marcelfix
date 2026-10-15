@@ -7,8 +7,36 @@ import {
   getTransferEquipmentName,
 } from "@/features/employee/transfers/lib/transfer-presentation";
 
-export async function createTransferManifestPdf(
-  confirmation: ConfirmedWorkshopTransfer,
+export type TransferManifestDocument = Readonly<{
+  title: string;
+  originName: string;
+  destinationName: string;
+  responsibleName: string;
+  sentAt: string;
+  items: ConfirmedWorkshopTransfer["items"];
+}>;
+
+function employeeManifestDocument(confirmation: ConfirmedWorkshopTransfer): TransferManifestDocument {
+  return {
+    title: "Manifiesto de envío al taller",
+    originName: confirmation.branchName,
+    destinationName: confirmation.destination,
+    responsibleName: confirmation.employeeName,
+    sentAt: confirmation.sentAt,
+    items: confirmation.items,
+  };
+}
+
+export async function createTransferManifestPdf(confirmation: ConfirmedWorkshopTransfer): Promise<Blob> {
+  return createTransferManifestDocumentPdf(employeeManifestDocument(confirmation));
+}
+
+export async function openTransferManifestPdf(confirmation: ConfirmedWorkshopTransfer): Promise<void> {
+  return openTransferManifestDocumentPdf(employeeManifestDocument(confirmation));
+}
+
+export async function createTransferManifestDocumentPdf(
+  document: TransferManifestDocument,
 ): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({
@@ -19,7 +47,7 @@ export async function createTransferManifestPdf(
     putOnlyUsedFonts: true,
   });
 
-  pdf.setProperties({ title: "MarcelFix - Manifiesto de envío al taller" });
+  pdf.setProperties({ title: `MarcelFix - ${document.title}` });
 
   const margin = 16;
   const width = pdf.internal.pageSize.getWidth();
@@ -35,7 +63,7 @@ export async function createTransferManifestPdf(
     pdf.text("MarcelFix", margin, 20);
     pdf.setFontSize(11);
     pdf.setTextColor(30, 41, 59);
-    pdf.text("Manifiesto de envío al taller", margin, 28);
+    pdf.text(document.title, margin, 28);
     pdf.setDrawColor(226, 232, 240);
     pdf.line(margin, 33, width - margin, 33);
     y = 42;
@@ -71,14 +99,14 @@ export async function createTransferManifestPdf(
   }
 
   header();
-  writeText(`Origen: ${confirmation.branchName}`);
-  writeText(`Destino: ${confirmation.destination}`);
-  writeText(`Responsable: ${confirmation.employeeName}`);
-  writeText(`Fecha de envío: ${formatTransferDate(confirmation.sentAt)}`);
-  writeText(`Equipos enviados: ${confirmation.count}`, true);
+  writeText(`Origen: ${document.originName}`);
+  writeText(`Destino: ${document.destinationName}`);
+  writeText(`Responsable: ${document.responsibleName}`);
+  writeText(`Fecha de envío: ${formatTransferDate(document.sentAt)}`);
+  writeText(`Equipos enviados: ${document.items.length}`, true);
   y += 6;
 
-  for (const [index, item] of confirmation.items.entries()) {
+  for (const [index, item] of document.items.entries()) {
     const [qr, barcode] = await Promise.all([
       createReceptionCodeImage("qr", item.folio),
       createReceptionCodeImage("barcode", item.folio),
@@ -180,8 +208,8 @@ export async function createTransferManifestPdf(
   return pdf.output("blob");
 }
 
-export async function openTransferManifestPdf(
-  confirmation: ConfirmedWorkshopTransfer,
+export async function openTransferManifestDocumentPdf(
+  document: TransferManifestDocument,
 ): Promise<void> {
   const pdfWindow = window.open("about:blank", "_blank");
 
@@ -196,7 +224,7 @@ export async function openTransferManifestPdf(
     pdfWindow.document.title = "Generando manifiesto";
     pdfWindow.document.body.textContent = "Generando manifiesto...";
 
-    const blob = await createTransferManifestPdf(confirmation);
+    const blob = await createTransferManifestDocumentPdf(document);
     if (pdfWindow.closed) return;
 
     const documentUrl = URL.createObjectURL(blob);

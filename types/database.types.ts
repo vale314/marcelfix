@@ -68,6 +68,13 @@ export type Database = {
             referencedColumns: ["id", "sucursal_id"]
           },
           {
+            foreignKeyName: "fk_auditorias_empleados_folio_sucursal"
+            columns: ["folio_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
+            referencedColumns: ["id", "sucursal_id"]
+          },
+          {
             foreignKeyName: "fk_auditorias_empleados_reparacion_folio"
             columns: ["reparacion_id", "folio_id"]
             isOneToOne: false
@@ -120,6 +127,13 @@ export type Database = {
             columns: ["folio_id", "sucursal_id"]
             isOneToOne: false
             referencedRelation: "folios_pendientes_envio_taller_v1"
+            referencedColumns: ["id", "sucursal_id"]
+          },
+          {
+            foreignKeyName: "fk_auditorias_tecnicos_folio_sucursal"
+            columns: ["folio_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
             referencedColumns: ["id", "sucursal_id"]
           },
           {
@@ -297,6 +311,13 @@ export type Database = {
             columns: ["folio_id"]
             isOneToOne: true
             referencedRelation: "folios_pendientes_envio_taller_v1"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_estados_fisicos_recepcion_folio"
+            columns: ["folio_id"]
+            isOneToOne: true
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
             referencedColumns: ["id"]
           },
         ]
@@ -477,6 +498,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "fk_fotografias_folio"
+            columns: ["folio_id"]
+            isOneToOne: false
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "fk_fotografias_reparacion"
             columns: ["reparacion_id"]
             isOneToOne: false
@@ -535,6 +563,13 @@ export type Database = {
             referencedRelation: "folios_pendientes_envio_taller_v1"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "fk_pagos_folio"
+            columns: ["folio_id"]
+            isOneToOne: false
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
+            referencedColumns: ["id"]
+          },
         ]
       }
       reparaciones: {
@@ -587,6 +622,13 @@ export type Database = {
             columns: ["folio_id"]
             isOneToOne: false
             referencedRelation: "folios_pendientes_envio_taller_v1"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_reparaciones_folio"
+            columns: ["folio_id"]
+            isOneToOne: false
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
             referencedColumns: ["id"]
           },
           {
@@ -663,6 +705,13 @@ export type Database = {
             columns: ["folio_id"]
             isOneToOne: true
             referencedRelation: "folios_pendientes_envio_taller_v1"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_seguridad_folios_folio"
+            columns: ["folio_id"]
+            isOneToOne: true
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
             referencedColumns: ["id"]
           },
         ]
@@ -793,11 +842,130 @@ export type Database = {
             referencedRelation: "folios_pendientes_envio_taller_v1"
             referencedColumns: ["id", "sucursal_id"]
           },
+          {
+            foreignKeyName: "fk_traslados_folio_sucursal"
+            columns: ["folio_id", "sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "folios_pendientes_regreso_sucursal_v1"
+            referencedColumns: ["id", "sucursal_id"]
+          },
         ]
       }
     }
     Views: {
       folios_pendientes_envio_taller_v1: {
+        Row: {
+          actualizado_en: string | null
+          capacidad: string | null
+          cliente_nombre: string | null
+          cliente_telefono: string | null
+          color: string | null
+          creado_en: string | null
+          descripcion_problema: string | null
+          entregado_en: string | null
+          entregado_por_empleado_id: string | null
+          es_urgente: boolean | null
+          estado_global:
+            | Database["public"]["Enums"]["estado_global_folio"]
+            | null
+          folio: string | null
+          fuente_identificacion:
+            | Database["public"]["Enums"]["fuente_identificacion"]
+            | null
+          id: string | null
+          imei: string | null
+          marca: string | null
+          modelo: string | null
+          numero_modelo: string | null
+          numero_serie: string | null
+          observaciones_entrega: string | null
+          producto_externo_id: string | null
+          recibido_por_empleado_id: string | null
+          sucursal_id: string | null
+        }
+        Insert: {
+          actualizado_en?: string | null
+          capacidad?: string | null
+          cliente_nombre?: string | null
+          cliente_telefono?: string | null
+          color?: string | null
+          creado_en?: string | null
+          descripcion_problema?: string | null
+          entregado_en?: string | null
+          entregado_por_empleado_id?: string | null
+          es_urgente?: boolean | null
+          estado_global?:
+            | Database["public"]["Enums"]["estado_global_folio"]
+            | null
+          folio?: string | null
+          fuente_identificacion?:
+            | Database["public"]["Enums"]["fuente_identificacion"]
+            | null
+          id?: string | null
+          imei?: string | null
+          marca?: string | null
+          modelo?: string | null
+          numero_modelo?: string | null
+          numero_serie?: string | null
+          observaciones_entrega?: string | null
+          producto_externo_id?: string | null
+          recibido_por_empleado_id?: string | null
+          sucursal_id?: string | null
+        }
+        Update: {
+          actualizado_en?: string | null
+          capacidad?: string | null
+          cliente_nombre?: string | null
+          cliente_telefono?: string | null
+          color?: string | null
+          creado_en?: string | null
+          descripcion_problema?: string | null
+          entregado_en?: string | null
+          entregado_por_empleado_id?: string | null
+          es_urgente?: boolean | null
+          estado_global?:
+            | Database["public"]["Enums"]["estado_global_folio"]
+            | null
+          folio?: string | null
+          fuente_identificacion?:
+            | Database["public"]["Enums"]["fuente_identificacion"]
+            | null
+          id?: string | null
+          imei?: string | null
+          marca?: string | null
+          modelo?: string | null
+          numero_modelo?: string | null
+          numero_serie?: string | null
+          observaciones_entrega?: string | null
+          producto_externo_id?: string | null
+          recibido_por_empleado_id?: string | null
+          sucursal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_folios_empleado_entrega"
+            columns: ["entregado_por_empleado_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_folios_empleado_recepcion"
+            columns: ["recibido_por_empleado_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_folios_sucursal"
+            columns: ["sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      folios_pendientes_regreso_sucursal_v1: {
         Row: {
           actualizado_en: string | null
           capacidad: string | null
@@ -928,6 +1096,10 @@ export type Database = {
           p_nip_hash: string
           p_sucursal_id: string
         }
+        Returns: Json
+      }
+      confirmar_regreso_sucursal_v1: {
+        Args: { p_folio_ids: string[]; p_nip_hash: string }
         Returns: Json
       }
       crear_recepcion_v1: {

@@ -41,7 +41,7 @@ const navigationItems = [
   },
   {
     label: "Entregas",
-    href: null,
+    href: "/tecnico/entregas",
     icon: PackageCheck,
   },
 ];
@@ -91,7 +91,7 @@ export function TechnicianNavigation({
             className={[
               navigationItemClassName,
               isActive
-                ? "bg-primary text-primary-foreground"
+                ? "!bg-primary !text-primary-foreground"
                 : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
             ].join(" ")}
           >
