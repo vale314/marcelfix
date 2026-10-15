@@ -13,6 +13,8 @@ type WorkshopEquipmentPageProps = {
     q?: string | string[];
     sort?: string | string[];
     page?: string | string[];
+    state?: string | string[];
+    repair?: string | string[];
   }>;
 };
 
@@ -25,6 +27,8 @@ export default async function WorkshopEquipmentPage({
     search: params.q,
     sort: params.sort,
     page: params.page,
+    state: params.state,
+    repairState: params.repair,
   });
 
   if (!result) {

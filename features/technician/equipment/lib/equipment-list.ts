@@ -1,21 +1,54 @@
-import type {
-  GlobalFolioState,
-  RepairListFilterInput,
-  RepairListFilters,
+import {
+  normalizeRepairListFilters,
+  type GlobalFolioState,
+  type RepairListFilterInput,
+  type RepairListFilters,
 } from "@/features/employee/repairs/lib/repair-list";
 
 export {
   GLOBAL_FOLIO_STATES,
   REPAIR_LIST_SORT_OPTIONS as WORKSHOP_EQUIPMENT_SORT_OPTIONS,
   getRepairListPages as getWorkshopEquipmentListPages,
-  normalizeRepairListFilters as normalizeWorkshopEquipmentFilters,
 } from "@/features/employee/repairs/lib/repair-list";
 
 export const WORKSHOP_EQUIPMENT_PAGE_SIZE = 10;
 
-export type WorkshopEquipmentFilters = RepairListFilters;
+export const WORKSHOP_EQUIPMENT_STATE_OPTIONS = [
+  { value: "en_reparacion", label: "En reparación" },
+  { value: "esperando_cliente", label: "Esperando cliente" },
+  { value: "finalizado", label: "Finalizado" },
+] as const;
 
-export type WorkshopEquipmentFilterInput = RepairListFilterInput;
+export const WORKSHOP_EQUIPMENT_REPAIR_OPTIONS = [
+  { value: "autorizada", label: "Con reparaciones autorizadas" },
+  { value: "pendiente_cotizacion", label: "Con pendientes de cotización" },
+] as const;
+
+type WorkshopEquipmentState = (typeof WORKSHOP_EQUIPMENT_STATE_OPTIONS)[number]["value"];
+type WorkshopEquipmentRepairState = (typeof WORKSHOP_EQUIPMENT_REPAIR_OPTIONS)[number]["value"];
+
+export type WorkshopEquipmentFilters = RepairListFilters & {
+  state: WorkshopEquipmentState | null;
+  repairState: WorkshopEquipmentRepairState | null;
+};
+
+export type WorkshopEquipmentFilterInput = RepairListFilterInput & {
+  state?: string | string[];
+  repairState?: string | string[];
+};
+
+export function normalizeWorkshopEquipmentFilters(
+  input: WorkshopEquipmentFilterInput = {},
+): WorkshopEquipmentFilters {
+  const state = Array.isArray(input.state) ? input.state[0] : input.state;
+  const repairState = Array.isArray(input.repairState) ? input.repairState[0] : input.repairState;
+
+  return {
+    ...normalizeRepairListFilters(input),
+    state: WORKSHOP_EQUIPMENT_STATE_OPTIONS.find((option) => option.value === state)?.value ?? null,
+    repairState: WORKSHOP_EQUIPMENT_REPAIR_OPTIONS.find((option) => option.value === repairState)?.value ?? null,
+  };
+}
 
 export type WorkshopEquipmentListItem = {
   id: string;
@@ -50,6 +83,14 @@ export function getWorkshopEquipmentListHref(
 
   if (filters.sort !== "updated") {
     params.set("sort", filters.sort);
+  }
+
+  if (filters.state) {
+    params.set("state", filters.state);
+  }
+
+  if (filters.repairState) {
+    params.set("repair", filters.repairState);
   }
 
   if (filters.page > 1) {

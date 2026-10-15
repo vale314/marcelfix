@@ -108,10 +108,13 @@ export async function getWorkshopEquipment(
 
     function readPage(page: number) {
       const from = (page - 1) * WORKSHOP_EQUIPMENT_PAGE_SIZE;
+      const selection = filters.repairState
+        ? `${folioSelection}, matchingRepairs:reparaciones!fk_reparaciones_folio ()`
+        : folioSelection;
 
       let query = supabase
         .from("folios")
-        .select(folioSelection, { count: "exact" })
+        .select(selection, { count: "exact" })
         .is("entregado_en", null)
         // Debe existir una llegada confirmada al taller.
         .eq("entry.direccion", "sucursal_a_taller")
@@ -121,6 +124,18 @@ export async function getWorkshopEquipment(
         // aunque la sucursal todavía no haya confirmado su recepción.
         .eq("departure.direccion", "taller_a_sucursal")
         .is("departure", null);
+
+      if (filters.state) {
+        query = query.eq("estado_global", filters.state);
+      }
+
+      if (filters.repairState) {
+        // Filtra folios que tienen al menos un subfolio en este estado.
+        // Un equipo sigue ocupando una sola fila, aunque tenga varios coincidentes.
+        query = query
+          .eq("matchingRepairs.estado", filters.repairState)
+          .not("matchingRepairs", "is", null);
+      }
 
       if (searchFilter) {
         query = query.or(searchFilter);

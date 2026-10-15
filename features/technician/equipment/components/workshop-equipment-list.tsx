@@ -16,6 +16,8 @@ import {
   GLOBAL_FOLIO_STATES,
   WORKSHOP_EQUIPMENT_PAGE_SIZE,
   WORKSHOP_EQUIPMENT_SORT_OPTIONS,
+  WORKSHOP_EQUIPMENT_STATE_OPTIONS,
+  WORKSHOP_EQUIPMENT_REPAIR_OPTIONS,
   getWorkshopEquipmentListHref,
   getWorkshopEquipmentListPages,
   normalizeWorkshopEquipmentFilters,
@@ -42,6 +44,8 @@ export function WorkshopEquipmentList({ result }: WorkshopEquipmentListProps) {
 
   function applyFilters(sort = result.filters.sort) {
     const filters = normalizeWorkshopEquipmentFilters({
+      state: result.filters.state ?? undefined,
+      repairState: result.filters.repairState ?? undefined,
       search,
       sort,
       page: 1,
@@ -178,6 +182,70 @@ export function WorkshopEquipmentList({ result }: WorkshopEquipmentListProps) {
         </div>
       </form>
 
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:flex-row sm:flex-wrap sm:items-end">
+        <div className="min-w-0 flex-1">
+          <label htmlFor="workshop-equipment-state" className="mb-1.5 block text-xs font-medium text-slate-500">
+            Estado del equipo
+          </label>
+          <select
+            id="workshop-equipment-state"
+            value={result.filters.state ?? ""}
+            disabled={isPending}
+            onChange={(event) => navigate(normalizeWorkshopEquipmentFilters({
+              search,
+              sort: result.filters.sort,
+              state: event.target.value,
+              repairState: result.filters.repairState ?? undefined,
+              page: 1,
+            }))}
+            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-primary focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+          >
+            <option value="">Todos los estados</option>
+            {WORKSHOP_EQUIPMENT_STATE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+        <div className="min-w-0 flex-1">
+          <label htmlFor="workshop-equipment-repair-state" className="mb-1.5 block text-xs font-medium text-slate-500">
+            Reparaciones del equipo
+          </label>
+          <select
+            id="workshop-equipment-repair-state"
+            value={result.filters.repairState ?? ""}
+            disabled={isPending}
+            onChange={(event) => navigate(normalizeWorkshopEquipmentFilters({
+              search,
+              sort: result.filters.sort,
+              state: result.filters.state ?? undefined,
+              repairState: event.target.value,
+              page: 1,
+            }))}
+            className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 outline-none focus:border-primary focus:ring-2 focus:ring-blue-100 disabled:opacity-60"
+          >
+            <option value="">Todas las reparaciones</option>
+            {WORKSHOP_EQUIPMENT_REPAIR_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+        {(result.filters.state || result.filters.repairState) && (
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => navigate(normalizeWorkshopEquipmentFilters({ search, sort: result.filters.sort }))}
+            className="min-h-11 rounded-lg px-3 text-sm font-semibold text-primary hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
+          >
+            Quitar filtros de estado
+          </button>
+        )}
+        {result.filters.repairState && (
+          <p className="w-full text-xs text-slate-500">
+            Se muestran equipos con al menos una reparación que coincide. El total indica equipos, no reparaciones.
+          </p>
+        )}
+      </div>
+
       {result.filters.search && (
         <div className="flex items-center justify-between gap-3 text-sm text-slate-500">
           <p className="min-w-0 break-words">
@@ -261,14 +329,14 @@ export function WorkshopEquipmentList({ result }: WorkshopEquipmentListProps) {
                   <tr>
                     <td colSpan={4} className="px-5 py-14 text-center">
                       <p className="font-semibold text-slate-900">
-                        {result.filters.search
+                        {result.filters.search || result.filters.state || result.filters.repairState
                           ? "Sin coincidencias"
                           : "No hay equipos en el taller"}
                       </p>
 
                       <p className="mt-2 text-sm text-slate-500">
-                        {result.filters.search
-                          ? "Prueba con otro folio, marca o modelo."
+                        {result.filters.search || result.filters.state || result.filters.repairState
+                          ? "Prueba con otro folio, marca o modelo, o cambia los filtros de estado."
                           : "Los equipos aparecerán después de confirmar su recepción en el taller."}
                       </p>
                     </td>
