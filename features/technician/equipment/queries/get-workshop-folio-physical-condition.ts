@@ -2,7 +2,7 @@ import "server-only";
 
 import type { EmployeeFolioPhysicalCondition } from "@/features/employee/repairs/lib/folio-physical-condition";
 import { getWorkshopSession } from "@/features/technician/auth/queries/get-workshop-session";
-import { isWorkshopFolioId, workshopFolioQuery } from "@/features/technician/equipment/lib/workshop-folio-access";
+import { isWorkshopFolioId, workshopFolioQuery, workshopUpcomingFolioQuery } from "@/features/technician/equipment/lib/workshop-folio-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type PhysicalConditionDatabaseRow = {
@@ -56,12 +56,17 @@ function failure(): WorkshopFolioPhysicalConditionResult {
 
 export async function getWorkshopFolioPhysicalCondition(
   folioId: string,
+  context: "workshop" | "upcoming" = "workshop",
 ): Promise<WorkshopFolioPhysicalConditionResult | null> {
   try {
     if (!(await getWorkshopSession())) return null;
-    if (!isWorkshopFolioId(folioId)) return { status: "not_found" };
+    if (!isWorkshopFolioId(folioId) || (context !== "workshop" && context !== "upcoming")) return { status: "not_found" };
+    folioId = folioId.toLowerCase();
     const supabase = createAdminClient();
-    const { data: row, error } = await workshopFolioQuery(supabase, folioId, selection)
+    const query = context === "upcoming"
+      ? workshopUpcomingFolioQuery(supabase, folioId, selection)
+      : workshopFolioQuery(supabase, folioId, selection);
+    const { data: row, error } = await query
       .abortSignal(AbortSignal.timeout(12_000))
       .maybeSingle()
       .overrideTypes<PhysicalConditionDatabaseRow | null, { merge: false }>();

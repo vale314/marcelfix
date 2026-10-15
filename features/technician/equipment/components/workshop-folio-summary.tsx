@@ -6,6 +6,7 @@ import { EmployeeFolioEquipmentView } from "@/features/employee/repairs/componen
 import { EmployeeFolioPhysicalConditionView } from "@/features/employee/repairs/components/employee-folio-physical-condition";
 import { EmployeeFolioQuotationPrice } from "@/features/employee/repairs/components/employee-folio-quotation";
 import type { EmployeeFolioPhysicalCondition } from "@/features/employee/repairs/lib/folio-physical-condition";
+import type { EmployeeFolioSummary } from "@/features/employee/repairs/lib/folio-summary";
 import type { EmployeeFolioSecurity } from "@/features/employee/repairs/lib/folio-security";
 import {
   folioMoney,
@@ -21,11 +22,21 @@ import {
 export type WorkshopFolioTab = "resumen" | "equipo" | "estado-fisico" | "seguridad";
 
 type WorkshopFolioSummaryProps = {
-  data: WorkshopFolioSummary;
-  activeTab?: WorkshopFolioTab;
   physicalCondition?: EmployeeFolioPhysicalCondition | null;
-  security?: EmployeeFolioSecurity | null;
-};
+} & (
+  | {
+      data: WorkshopFolioSummary;
+      activeTab?: WorkshopFolioTab;
+      security?: EmployeeFolioSecurity | null;
+      preview?: undefined;
+    }
+  | {
+      data: EmployeeFolioSummary;
+      activeTab?: Exclude<WorkshopFolioTab, "seguridad">;
+      security?: never;
+      preview: { sentAt: string; problemDescription: string };
+    }
+);
 
 const dateFormatter = new Intl.DateTimeFormat("es-MX", {
   day: "2-digit",
@@ -79,9 +90,14 @@ export function WorkshopFolioSummaryView({
   activeTab = "resumen",
   physicalCondition = null,
   security = null,
+  preview,
 }: WorkshopFolioSummaryProps) {
   const globalState = GLOBAL_FOLIO_STATES[data.state];
-  const folioHref = `/tecnico/equipos/${data.id}`;
+  const incoming = preview !== undefined;
+  const listHref = incoming ? "/tecnico/proximos" : "/tecnico/equipos";
+  const folioHref = `${listHref}/${data.id}`;
+  const visibleTab = incoming && activeTab === "seguridad" ? "resumen" : activeTab;
+  const workshopReceivedAt = "workshopReceivedAt" in data ? data.workshopReceivedAt : null;
 
   const financial = getFolioFinancialPresentation(data.repairs, data.payment);
 
@@ -106,7 +122,7 @@ export function WorkshopFolioSummaryView({
       label: "Seguridad",
       href: `${folioHref}?tab=seguridad`,
     },
-  ] as const;
+  ].filter((tab) => !incoming || tab.key !== "seguridad");
 
   const stateCounts = Object.entries(REPAIR_STATES)
     .map(([state, presentation]) => ({
@@ -119,11 +135,11 @@ export function WorkshopFolioSummaryView({
   return (
     <div className="space-y-6">
       <Link
-        href="/tecnico/equipos"
+        href={listHref}
         className="inline-flex items-center gap-2 rounded text-sm font-medium text-slate-500 transition hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
-        Volver a equipos
+        {incoming ? "Volver a próximos equipos" : "Volver a equipos"}
       </Link>
 
       <header>
@@ -152,6 +168,12 @@ export function WorkshopFolioSummaryView({
         </p>
       </header>
 
+      {incoming && (
+        <p className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm leading-6 text-violet-800">
+          Equipo en tránsito al taller. Esta vista es de consulta; la recepción física se confirma desde Recibir equipo.
+        </p>
+      )}
+
       <nav
         aria-label="Secciones del equipo"
         className="flex gap-6 overflow-x-auto border-b border-slate-200"
@@ -162,8 +184,8 @@ export function WorkshopFolioSummaryView({
             href={tab.href}
             scroll={false}
             prefetch={false}
-            aria-current={activeTab === tab.key ? "page" : undefined}
-            className={`shrink-0 border-b-2 pb-3 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${activeTab === tab.key
+            aria-current={visibleTab === tab.key ? "page" : undefined}
+            className={`shrink-0 border-b-2 pb-3 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${visibleTab === tab.key
                 ? "border-primary font-semibold text-primary"
                 : "border-transparent text-slate-500 hover:text-primary"
               }`}
@@ -173,7 +195,7 @@ export function WorkshopFolioSummaryView({
         ))}
       </nav>
 
-      {activeTab === "estado-fisico" ? (
+      {visibleTab === "estado-fisico" ? (
         physicalCondition ? (
           <EmployeeFolioPhysicalConditionView
             key={data.id}
@@ -185,7 +207,7 @@ export function WorkshopFolioSummaryView({
             No fue posible mostrar el estado físico. Actualiza la página e inténtalo nuevamente.
           </p>
         )
-      ) : activeTab === "seguridad" ? (
+      ) : visibleTab === "seguridad" ? (
         security ? (
           <WorkshopFolioSecurityView key={data.id} folioId={data.id} data={security} />
         ) : (
@@ -193,7 +215,7 @@ export function WorkshopFolioSummaryView({
             No fue posible mostrar la seguridad del equipo. Actualiza la página e inténtalo nuevamente.
           </p>
         )
-      ) : activeTab === "equipo" ? (
+      ) : visibleTab === "equipo" ? (
         data.equipment ? (
           <EmployeeFolioEquipmentView
             folio={data.folio}
@@ -319,19 +341,33 @@ export function WorkshopFolioSummaryView({
               <p className="text-slate-500">Sucursal: {data.branchName}</p>
             </SummaryCard>
 
-            <SummaryCard title="Llegada al taller">
-              <p className="text-slate-700">
-                Recepción del traslado confirmada.
-              </p>
+            {preview ? (
+              <SummaryCard title="Envío al taller">
+                <p className="text-slate-700">Pendiente de recepción física.</p>
+                <p className="text-slate-500">
+                  Enviado: <time dateTime={preview.sentAt}>{formatDate(preview.sentAt)}</time>
+                </p>
+                <p className="text-slate-500">Origen: {data.branchName}</p>
+              </SummaryCard>
+            ) : (
+              <SummaryCard title="Llegada al taller">
+                <p className="text-slate-700">Recepción del traslado confirmada.</p>
+                {workshopReceivedAt && (
+                  <p className="text-slate-500">
+                    Fecha y hora: <time dateTime={workshopReceivedAt}>{formatDate(workshopReceivedAt)}</time>
+                  </p>
+                )}
+              </SummaryCard>
+            )}
+          </div>
 
-              <p className="text-slate-500">
-                Fecha y hora:{" "}
-                <time dateTime={data.workshopReceivedAt}>
-                  {formatDate(data.workshopReceivedAt)}
-                </time>
+          {preview && (
+            <SummaryCard title="Descripción adicional del problema">
+              <p className="whitespace-pre-wrap break-words leading-6 text-slate-700">
+                {preview.problemDescription.trim() || "Sin observaciones adicionales."}
               </p>
             </SummaryCard>
-          </div>
+          )}
 
           <section
             aria-labelledby="workshop-folio-repairs-title"
@@ -360,7 +396,7 @@ export function WorkshopFolioSummaryView({
                       "Estado",
                       "Cotización",
                       "Última actualización",
-                      "Acciones",
+                      ...(!incoming ? ["Acciones"] : []),
                     ].map((column) => (
                       <th
                         key={column}
@@ -377,7 +413,7 @@ export function WorkshopFolioSummaryView({
                   {data.repairs.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={incoming ? 6 : 7}
                         className="px-5 py-10 text-center text-slate-500"
                       >
                         Este equipo todavía no tiene reparaciones registradas.
@@ -433,7 +469,7 @@ export function WorkshopFolioSummaryView({
                             </time>
                           </td>
 
-                          <td className="px-5 py-5">
+                          {!incoming && <td className="px-5 py-5">
                             <Link
                               href={`/tecnico/equipos/${data.id}/reparaciones/${repair.id}`}
                               prefetch={false}
@@ -442,7 +478,7 @@ export function WorkshopFolioSummaryView({
                             >
                               Ver detalle
                             </Link>
-                          </td>
+                          </td>}
                         </tr>
                       );
                     })

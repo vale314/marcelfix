@@ -71,7 +71,7 @@ function searchFilter(search: string) {
   const phone = /^[+\d\s().-]+$/.test(search) && digits.length >= 6;
   const words = phone ? [digits] : search.split(" ");
   const terms = words.length <= 6 ? words : [search];
-  const columns = ["folio", "cliente_nombre", "cliente_telefono", "marca", "modelo"];
+  const columns = ["folio", "cliente_nombre", "cliente_telefono", "imei", "marca", "modelo"];
   const groups = terms.map((term) => {
     const pattern = JSON.stringify(`%${term.replace(/[\\%_]/g, "\\$&")}%`);
     return columns.map((column) => `${column}.ilike.${pattern}`).join(",");

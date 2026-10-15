@@ -31,7 +31,7 @@ const navigationItems = [
   },
   {
     label: "Próximos",
-    href: null,
+    href: "/tecnico/proximos",
     icon: Download,
   },
   {
