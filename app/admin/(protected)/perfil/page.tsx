@@ -13,7 +13,7 @@ export default async function AdminProfilePage() {
           </h1>
 
           <p className="mt-2 text-sm text-slate-500">
-            Administra la seguridad y el acceso de tu cuenta administrativa.
+            Administra la seguridad de tu cuenta y el acceso al taller.
           </p>
         </header>
 

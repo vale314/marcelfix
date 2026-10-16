@@ -2,16 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useActionState } from "react";
 import {
   ClipboardCheck,
   Download,
   House,
+  LoaderCircle,
+  LogOut,
   MapPin,
   PackageCheck,
   Wrench,
 } from "lucide-react";
 
 import { MarcelFixLogo } from "@/components/brand/marcel-fix-logo";
+import {
+  logoutWorkshop,
+  type WorkshopLogoutState,
+} from "@/features/technician/auth/actions/logout-workshop";
+
+const initialLogoutState: WorkshopLogoutState = { error: null };
 
 const navigationItems = [
   {
@@ -57,6 +66,10 @@ export function TechnicianNavigation({
   onNavigate,
 }: TechnicianNavigationProps = {}) {
   const pathname = usePathname() ?? "";
+  const [logoutState, logoutAction, isLoggingOut] = useActionState(
+    logoutWorkshop,
+    initialLogoutState,
+  );
 
   return (
     <nav aria-label="Navegación del taller" className="space-y-1 px-4">
@@ -100,6 +113,28 @@ export function TechnicianNavigation({
           </Link>
         );
       })}
+
+      <form action={logoutAction} className="pt-2">
+        <button
+          type="submit"
+          disabled={isLoggingOut}
+          aria-busy={isLoggingOut}
+          className={`${navigationItemClassName} text-slate-600 hover:bg-red-50 hover:text-red-700 disabled:cursor-wait disabled:opacity-60`}
+        >
+          {isLoggingOut ? (
+            <LoaderCircle aria-hidden="true" className="size-5 shrink-0 animate-spin" />
+          ) : (
+            <LogOut aria-hidden="true" className="size-5 shrink-0" />
+          )}
+          <span>{isLoggingOut ? "Cerrando sesión…" : "Cerrar sesión"}</span>
+        </button>
+
+        {logoutState.error && (
+          <p role="alert" className="mt-2 px-3 text-xs text-red-600">
+            {logoutState.error}
+          </p>
+        )}
+      </form>
     </nav>
   );
 }

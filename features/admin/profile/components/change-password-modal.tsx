@@ -2,23 +2,54 @@
 
 import { LoaderCircle, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useActionState, useCallback, useEffect, useState } from "react";
+import {
+  useActionState,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 import {
   changeAdminPassword,
   type ChangeAdminPasswordState,
 } from "@/features/admin/profile/actions/change-admin-password";
+import { changeWorkshopPassword } from "@/features/admin/profile/actions/change-workshop-password";
 
-const initialChangeAdminPasswordState: ChangeAdminPasswordState = {
+type PasswordTarget = "admin" | "workshop";
+
+const passwordPresentation = {
+  admin: {
+    title: "Cambiar contraseña",
+    description: "Establece una nueva contraseña para acceder a MarcelFix Admin.",
+  },
+  workshop: {
+    title: "Cambiar contraseña del taller",
+    description:
+      "Establece la contraseña que utilizarán los técnicos para ingresar al taller.",
+  },
+} as const;
+
+const initialChangePasswordState: ChangeAdminPasswordState = {
   status: "idle",
   message: null,
   fieldErrors: {},
 };
 
-export function ChangePasswordModal() {
+export function ChangePasswordModal({
+  target = "admin",
+}: { target?: PasswordTarget } = {}) {
   const [isOpen, setIsOpen] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const closeModal = useCallback(() => {
+    setIsOpen(false);
+  }, []);
+
+  const handleSuccess = useCallback((message: string | null) => {
+    setSuccessMessage(message ?? "Contraseña actualizada correctamente.");
     setIsOpen(false);
   }, []);
 
@@ -26,41 +57,84 @@ export function ChangePasswordModal() {
     <>
       <button
         type="button"
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          setSuccessMessage(null);
+          setIsOpen(true);
+        }}
+        aria-haspopup="dialog"
+        aria-label={passwordPresentation[target].title}
         className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
       >
         Cambiar contraseña
       </button>
 
-      {isOpen && <ChangePasswordDialog onClose={closeModal} />}
+      {successMessage && (
+        <p role="status" className="mt-3 max-w-sm text-sm font-medium text-emerald-700">
+          {successMessage}
+        </p>
+      )}
+
+      {isOpen && (
+        <ChangePasswordDialog
+          target={target}
+          onClose={closeModal}
+          onSuccess={handleSuccess}
+        />
+      )}
     </>
   );
 }
 
 type ChangePasswordDialogProps = {
+  target: PasswordTarget;
   onClose: () => void;
+  onSuccess: (message: string | null) => void;
 };
 
-function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
+function ChangePasswordDialog({
+  target,
+  onClose,
+  onSuccess,
+}: ChangePasswordDialogProps) {
   const router = useRouter();
+  const dialogId = useId();
+  const submittingRef = useRef(false);
+  const presentation = passwordPresentation[target];
+  const titleId = `${dialogId}-password-title`;
+  const descriptionId = `${dialogId}-password-description`;
 
   const [state, formAction, isPending] = useActionState(
-    changeAdminPassword,
-    initialChangeAdminPasswordState,
+    target === "workshop" ? changeWorkshopPassword : changeAdminPassword,
+    initialChangePasswordState,
   );
 
   const handleClose = useCallback(() => {
-    if (!isPending) {
+    if (!isPending && !submittingRef.current) {
       onClose();
     }
   }, [isPending, onClose]);
 
   useEffect(() => {
+    if (!isPending) {
+      submittingRef.current = false;
+    }
+  }, [isPending, state]);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (isPending || submittingRef.current) {
+      event.preventDefault();
+      return;
+    }
+
+    submittingRef.current = true;
+  }
+
+  useEffect(() => {
     if (state.status === "success") {
       router.refresh();
-      onClose();
+      onSuccess(state.message);
     }
-  }, [onClose, router, state.status]);
+  }, [onSuccess, router, state.message, state.status]);
 
   useEffect(() => {
     function handleEscape(event: KeyboardEvent) {
@@ -89,16 +163,16 @@ function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
       <section
         role="dialog"
         aria-modal="true"
-        aria-labelledby="change-password-title"
-        aria-describedby="change-password-description"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
         className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl"
       >
         <header className="flex items-start justify-between border-b border-slate-200 px-6 py-5">
           <h2
-            id="change-password-title"
+            id={titleId}
             className="text-xl font-semibold text-slate-950"
           >
-            Cambiar contraseña
+            {presentation.title}
           </h2>
 
           <button
@@ -112,13 +186,13 @@ function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
           </button>
         </header>
 
-        <form action={formAction}>
+        <form action={formAction} onSubmit={handleSubmit}>
           <div className="space-y-5 px-6 py-6">
             <p
-              id="change-password-description"
+              id={descriptionId}
               className="text-sm leading-6 text-slate-500"
             >
-              Establece una nueva contraseña para acceder a MarcelFix Admin.
+              {presentation.description}
             </p>
 
             <PasswordField
@@ -170,7 +244,7 @@ function ChangePasswordDialog({ onClose }: ChangePasswordDialogProps) {
                 />
               )}
 
-              {isPending ? "Actualizando..." : "Actualizar contraseña"}
+              {isPending ? "Actualizando..." : "Guardar cambios"}
             </button>
           </footer>
         </form>

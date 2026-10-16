@@ -106,6 +106,40 @@ export function AdminProfileContent({ profile }: AdminProfileContentProps) {
         </div>
       </section>
 
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <header className="px-6 py-5">
+          <h2 className="text-lg font-semibold text-slate-950">
+            Acceso al taller
+          </h2>
+        </header>
+
+        <div className="border-t border-slate-200 px-6 py-6">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-700">
+                Contraseña del taller
+              </h3>
+
+              <p className="mt-2 text-sm text-slate-500">
+                Actualiza la contraseña que utilizan los técnicos para ingresar
+                al taller.
+              </p>
+
+              <p
+                aria-label="Contraseña del taller oculta"
+                className="mt-4 font-mono text-sm font-semibold tracking-[0.25em] text-slate-950"
+              >
+                ••••••••••••
+              </p>
+            </div>
+
+            <div className="shrink-0">
+              <ChangePasswordModal target="workshop" />
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
