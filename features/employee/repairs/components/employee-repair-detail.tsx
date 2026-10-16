@@ -36,6 +36,8 @@ type EmployeeRepairDetailProps = {
   data: EmployeeRepairDetail;
   decisionActions?: ReactNode;
   audience?: "employee" | "workshop";
+  navigation?: { listHref: string; listLabel: string; folioHref: string };
+  readOnly?: boolean;
   statusMessage?: string;
   diagnosisActions?: ReactNode;
   evidenceActions?: ReactNode;
@@ -332,6 +334,8 @@ export function EmployeeRepairDetailView({
   data,
   decisionActions,
   audience = "employee",
+  navigation,
+  readOnly = false,
   statusMessage,
   diagnosisActions,
   evidenceActions,
@@ -342,7 +346,7 @@ export function EmployeeRepairDetailView({
   const { repair } = data;
   const state = REPAIR_STATES[repair.state];
   const inWorkshop = audience === "workshop";
-  const folioHref = inWorkshop ? `/tecnico/equipos/${data.folioId}` : `/empleado/reparaciones/${data.folioId}`;
+  const folioHref = navigation?.folioHref ?? (inWorkshop ? `/tecnico/equipos/${data.folioId}` : `/empleado/reparaciones/${data.folioId}`);
   const pendingDecision = getRepairPendingDecision(data);
 
   const waitingForDiagnosis =
@@ -366,10 +370,10 @@ export function EmployeeRepairDetailView({
             <ol className="flex flex-wrap items-center gap-2">
               <li>
                 <Link
-                  href={inWorkshop ? "/tecnico/equipos" : "/empleado/reparaciones"}
+                  href={navigation?.listHref ?? (inWorkshop ? "/tecnico/equipos" : "/empleado/reparaciones")}
                   className="hover:text-primary hover:underline"
                 >
-                  {inWorkshop ? "Equipos" : "Reparaciones"}
+                  {navigation?.listLabel ?? (inWorkshop ? "Equipos" : "Reparaciones")}
                 </Link>
               </li>
 
@@ -603,7 +607,7 @@ export function EmployeeRepairDetailView({
                 : REPAIR_DETAIL_STATUS_MESSAGES[repair.state])}
             </p>
 
-            {!inWorkshop && pendingDecision && (
+            {!inWorkshop && !readOnly && pendingDecision && (
               <div className="mt-4">
                 {decisionActions ?? <RepairClientDecisionActions data={data} />}
               </div>
