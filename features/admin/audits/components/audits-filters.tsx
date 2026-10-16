@@ -15,9 +15,14 @@ import type { AuditActorOption } from "@/features/admin/audits/queries/get-audit
 type AuditsFiltersProps = {
   filters: ResolvedAuditsFilters;
   actorOptions: AuditActorOption[];
+  basePath?: "/admin/auditorias" | "/empleado/auditoria";
 };
 
-export function AuditsFilters({ filters, actorOptions }: AuditsFiltersProps) {
+export function AuditsFilters({
+  filters,
+  actorOptions,
+  basePath = "/admin/auditorias",
+}: AuditsFiltersProps) {
   const router = useRouter();
 
   const activityOptions =
@@ -33,8 +38,8 @@ export function AuditsFilters({ filters, actorOptions }: AuditsFiltersProps) {
 
   const clearHref =
     filters.tab === "tecnicos"
-      ? "/admin/auditorias?tipo=tecnicos"
-      : "/admin/auditorias";
+      ? `${basePath}?tipo=tecnicos`
+      : basePath;
 
   const hasActiveFilters = Boolean(
     filters.search || filters.actorId || filters.activity,
@@ -68,7 +73,7 @@ export function AuditsFilters({ filters, actorOptions }: AuditsFiltersProps) {
 
     const query = params.toString();
 
-    router.push(query ? `/admin/auditorias?${query}` : "/admin/auditorias");
+    router.push(query ? `${basePath}?${query}` : basePath);
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

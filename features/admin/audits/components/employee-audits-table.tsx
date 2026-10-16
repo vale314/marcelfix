@@ -9,6 +9,7 @@ import type { EmployeeAuditModule } from "@/features/admin/employees/lib/employe
 type EmployeeAuditsTableProps = {
   result: EmployeeAuditsResult;
   filters: ResolvedAuditsFilters;
+  basePath?: "/admin/auditorias" | "/empleado/auditoria";
 };
 
 const dateTimeFormatter = new Intl.DateTimeFormat("es-MX", {
@@ -24,6 +25,7 @@ const dateTimeFormatter = new Intl.DateTimeFormat("es-MX", {
 export function EmployeeAuditsTable({
   result,
   filters,
+  basePath = "/admin/auditorias",
 }: EmployeeAuditsTableProps) {
   return (
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -113,6 +115,7 @@ export function EmployeeAuditsTable({
         page={result.page}
         pageSize={result.pageSize}
         totalPages={result.totalPages}
+        basePath={basePath}
       />
     </section>
   );

@@ -9,6 +9,7 @@ type AuditsPaginationProps = {
   page: number;
   pageSize: number;
   totalPages: number;
+  basePath?: "/admin/auditorias" | "/empleado/auditoria";
 };
 
 type VisiblePage = number | "ellipsis-start" | "ellipsis-end";
@@ -19,6 +20,7 @@ export function AuditsPagination({
   page,
   pageSize,
   totalPages,
+  basePath = "/admin/auditorias",
 }: AuditsPaginationProps) {
   function getPageHref(nextPage: number) {
     const params = new URLSearchParams();
@@ -45,7 +47,7 @@ export function AuditsPagination({
 
     const query = params.toString();
 
-    return query ? `/admin/auditorias?${query}` : "/admin/auditorias";
+    return query ? `${basePath}?${query}` : basePath;
   }
 
   const firstResult = total === 0 ? 0 : (page - 1) * pageSize + 1;
