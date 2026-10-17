@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   MapPin,
   MonitorSmartphone,
+  Tags,
   UserRound,
   Users,
   Wrench,
@@ -35,6 +36,11 @@ const navigationItems = [
     label: "Equipos / Reparaciones",
     href: "/admin/equipos",
     icon: MonitorSmartphone,
+  },
+  {
+    label: "Marcas y modelos",
+    href: "/admin/marcas-modelos",
+    icon: Tags,
   },
   {
     label: "Sucursales",

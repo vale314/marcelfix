@@ -33,8 +33,10 @@ async function searchCatalog(query: string, page: number, brandId?: string): Pro
     const from = (page - 1) * CATALOG_PAGE_SIZE;
     const pattern = "%" + getCatalogNameKey(query).replace(/[\\%_]/g, "\\$&") + "%";
     const request = brandId === undefined
-      ? supabase.from("marcas_catalogo").select("id, nombre", { count: "exact" })
-      : supabase.from("modelos_catalogo").select("id, nombre", { count: "exact" }).eq("marca_id", brandId);
+      ? supabase.from("marcas_catalogo").select("id, nombre", { count: "exact" }).eq("activo", true)
+      : supabase.from("modelos_catalogo")
+        .select("id, nombre, brand:marcas_catalogo!fk_modelos_catalogo_marca!inner(id)", { count: "exact" })
+        .eq("marca_id", brandId).eq("activo", true).eq("brand.activo", true);
     const { data, error, count } = await request.ilike("nombre_normalizado", pattern)
       .order("nombre_normalizado").order("id")
       .range(from, from + CATALOG_PAGE_SIZE - 1)

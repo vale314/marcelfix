@@ -18,8 +18,10 @@ export async function getCatalogEquipment(
 ): Promise<CatalogEquipmentResult> {
   if (!isCatalogId(modelId)) return { status: "not_found" };
   const { data, error } = await supabase.from("modelos_catalogo")
-    .select("id, nombre, brand:marcas_catalogo!fk_modelos_catalogo_marca(id, nombre)")
+    .select("id, nombre, brand:marcas_catalogo!fk_modelos_catalogo_marca!inner(id, nombre)")
     .eq("id", modelId)
+    .eq("activo", true)
+    .eq("brand.activo", true)
     .abortSignal(AbortSignal.timeout(12_000))
     .maybeSingle();
   if (error) return { status: "error" };
