@@ -10,6 +10,8 @@ import {
   type LiveQuotationRequestMessage,
   type LiveQuotationRequestPayload,
 } from "@/features/quotations/lib/live-quotation-protocol";
+import { isCatalogId } from "@/features/equipment-catalog/lib/equipment-catalog";
+import { getCatalogEquipment } from "@/features/equipment-catalog/queries/get-catalog-equipment";
 import { createLiveQuotationRequestToken } from "@/lib/security/live-quotation-token";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -64,6 +66,17 @@ export async function createLiveQuotationRequest(
     }
 
     const supabase = createAdminClient();
+    const catalogEquipment = await getCatalogEquipment(supabase, parsedInput.equipment.catalogModelId);
+    if (catalogEquipment.status === "error") {
+      return { status: "error", message: "No fue posible validar el modelo del catálogo. Inténtalo nuevamente." };
+    }
+    if (catalogEquipment.status === "not_found") {
+      return { status: "error", message: "El modelo ya no está disponible. Selecciona un modelo del catálogo para continuar." };
+    }
+    if (parsedInput.equipment.brand !== catalogEquipment.brand.name ||
+      parsedInput.equipment.model !== catalogEquipment.model.name) {
+      return { status: "error", message: "La marca o el modelo cambió. Selecciona nuevamente el equipo del catálogo." };
+    }
 
     const repairTypeIds = parsedInput.repairs.map(
       (repair) => repair.repairTypeId,
@@ -188,8 +201,10 @@ export async function createLiveQuotationRequest(
   }
 }
 
+type SelectedCatalogEquipment = LiveQuotationEquipment & { catalogModelId: string };
+
 type ParsedRequestInput = {
-  equipment: LiveQuotationEquipment;
+  equipment: SelectedCatalogEquipment;
   repairs: Array<{
     repairTypeId: string;
     problemDescription: string;
@@ -214,11 +229,12 @@ function parseRequestInput(value: unknown): ParsedRequestInput | null {
   };
 }
 
-function parseEquipment(value: unknown): LiveQuotationEquipment | null {
+function parseEquipment(value: unknown): SelectedCatalogEquipment | null {
   if (!isRecord(value)) {
     return null;
   }
 
+  const catalogModelId = value.catalogModelId;
   const brand = normalizeSingleLine(value.brand);
   const model = normalizeSingleLine(value.model);
   const modelNumber = normalizeOptionalSingleLine(value.modelNumber);
@@ -236,6 +252,7 @@ function parseEquipment(value: unknown): LiveQuotationEquipment | null {
   const imei = typeof value.imei === "string" ? value.imei.trim() : "";
 
   if (
+    !isCatalogId(catalogModelId) ||
     !brand ||
     brand.length > 120 ||
     !model ||
@@ -256,6 +273,7 @@ function parseEquipment(value: unknown): LiveQuotationEquipment | null {
   }
 
   return {
+    catalogModelId,
     brand,
     model,
     modelNumber,

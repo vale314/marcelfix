@@ -10,6 +10,8 @@ export const LIVE_QUOTATION_EVENTS = {
 } as const;
 
 export type LiveQuotationEquipment = {
+  // Opcional para solicitudes protegidas emitidas antes del catálogo propio.
+  catalogModelId?: string;
   brand: string;
   model: string;
   modelNumber: string;

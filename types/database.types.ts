@@ -418,6 +418,7 @@ export type Database = {
           imei: string | null
           marca: string
           modelo: string
+          modelo_catalogo_id: string | null
           numero_modelo: string | null
           numero_serie: string | null
           observaciones_entrega: string | null
@@ -443,6 +444,7 @@ export type Database = {
           imei?: string | null
           marca: string
           modelo: string
+          modelo_catalogo_id?: string | null
           numero_modelo?: string | null
           numero_serie?: string | null
           observaciones_entrega?: string | null
@@ -468,6 +470,7 @@ export type Database = {
           imei?: string | null
           marca?: string
           modelo?: string
+          modelo_catalogo_id?: string | null
           numero_modelo?: string | null
           numero_serie?: string | null
           observaciones_entrega?: string | null
@@ -488,6 +491,13 @@ export type Database = {
             columns: ["recibido_por_empleado_id"]
             isOneToOne: false
             referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_folios_modelo_catalogo"
+            columns: ["modelo_catalogo_id"]
+            isOneToOne: false
+            referencedRelation: "modelos_catalogo"
             referencedColumns: ["id"]
           },
           {
@@ -565,6 +575,112 @@ export type Database = {
             columns: ["reparacion_id"]
             isOneToOne: false
             referencedRelation: "reparaciones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      marcas_catalogo: {
+        Row: {
+          actualizado_en: string
+          actualizado_por_admin_id: string | null
+          creado_en: string
+          creado_por_empleado_id: string
+          id: string
+          nombre: string
+          nombre_normalizado: string
+          sucursal_origen_id: string
+        }
+        Insert: {
+          actualizado_en?: string
+          actualizado_por_admin_id?: string | null
+          creado_en?: string
+          creado_por_empleado_id: string
+          id?: string
+          nombre: string
+          nombre_normalizado?: string
+          sucursal_origen_id: string
+        }
+        Update: {
+          actualizado_en?: string
+          actualizado_por_admin_id?: string | null
+          creado_en?: string
+          creado_por_empleado_id?: string
+          id?: string
+          nombre?: string
+          nombre_normalizado?: string
+          sucursal_origen_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_marcas_catalogo_empleado"
+            columns: ["creado_por_empleado_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_marcas_catalogo_sucursal"
+            columns: ["sucursal_origen_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      modelos_catalogo: {
+        Row: {
+          actualizado_en: string
+          actualizado_por_admin_id: string | null
+          creado_en: string
+          creado_por_empleado_id: string
+          id: string
+          marca_id: string
+          nombre: string
+          nombre_normalizado: string
+          sucursal_origen_id: string
+        }
+        Insert: {
+          actualizado_en?: string
+          actualizado_por_admin_id?: string | null
+          creado_en?: string
+          creado_por_empleado_id: string
+          id?: string
+          marca_id: string
+          nombre: string
+          nombre_normalizado?: string
+          sucursal_origen_id: string
+        }
+        Update: {
+          actualizado_en?: string
+          actualizado_por_admin_id?: string | null
+          creado_en?: string
+          creado_por_empleado_id?: string
+          id?: string
+          marca_id?: string
+          nombre?: string
+          nombre_normalizado?: string
+          sucursal_origen_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_modelos_catalogo_empleado"
+            columns: ["creado_por_empleado_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_modelos_catalogo_marca"
+            columns: ["marca_id"]
+            isOneToOne: false
+            referencedRelation: "marcas_catalogo"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_modelos_catalogo_sucursal"
+            columns: ["sucursal_origen_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
             referencedColumns: ["id"]
           },
         ]
@@ -1330,6 +1446,16 @@ export type Database = {
       }
       confirmar_regreso_sucursal_v1: {
         Args: { p_folio_ids: string[]; p_nip_hash: string }
+        Returns: Json
+      }
+      crear_equipo_catalogo_v1: {
+        Args: {
+          p_marca_id?: string
+          p_marca_nombre?: string
+          p_modelo_nombre: string
+          p_nip_hash: string
+          p_sucursal_id: string
+        }
         Returns: Json
       }
       crear_recepcion_v1: {

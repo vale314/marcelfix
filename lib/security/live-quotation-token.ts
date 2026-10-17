@@ -244,6 +244,7 @@ function isLiveQuotationEquipment(
   }
 
   return (
+    (value.catalogModelId === undefined || isUuid(value.catalogModelId)) &&
     isNonEmptyString(value.brand, 120) &&
     isNonEmptyString(value.model, 120) &&
     isOptionalString(value.modelNumber, 120) &&

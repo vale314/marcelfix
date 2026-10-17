@@ -13,7 +13,6 @@ import {
 } from "@/features/employee/reception/components/customer-information-step";
 import {
   EquipmentInformationStep,
-  type EquipmentEntryMode,
   type EquipmentInformation,
 } from "@/features/employee/reception/components/equipment-information-step";
 import {
@@ -43,6 +42,7 @@ import {
 } from "@/features/employee/reception/components/security-information-step";
 import { useEquipmentCatalog } from "@/features/employee/reception/hooks/use-equipment-catalog";
 import { useLiveQuotation } from "@/features/employee/reception/hooks/use-live-quotation";
+import { isCatalogId } from "@/features/equipment-catalog/lib/equipment-catalog";
 import type { RepairCategoryOption } from "@/features/employee/reception/queries/get-repair-catalog";
 
 export type CreateReceptionActionResult =
@@ -74,6 +74,8 @@ const stepOrder: ReceptionStepId[] = [
 
 function createInitialEquipment(): EquipmentInformation {
   return {
+    catalogBrandId: "",
+    catalogModelId: "",
     brand: "",
     model: "",
     modelNumber: "",
@@ -129,8 +131,6 @@ export function NewReceptionForm({
     createInitialEquipment,
   );
 
-  const [equipmentEntryMode, setEquipmentEntryMode] =
-    useState<EquipmentEntryMode>("catalog");
   const [brandQuery, setBrandQuery] = useState("");
   const [modelQuery, setModelQuery] = useState("");
 
@@ -160,12 +160,11 @@ export function NewReceptionForm({
     useState<CreatedReceptionResult | null>(null);
 
   const deviceCatalog = useEquipmentCatalog({
-    brand: equipment.brand,
+    brandId: equipment.catalogBrandId,
     brandQuery,
     modelQuery,
     enabled:
       currentStep === "equipment" &&
-      equipmentEntryMode === "catalog" &&
       createdReception === null,
   });
 
@@ -229,16 +228,12 @@ export function NewReceptionForm({
   }
 
   function validateEquipment() {
-    if (!equipment.brand.trim()) {
-      return equipmentEntryMode === "catalog"
-        ? "Selecciona la marca del equipo de las sugerencias."
-        : "Ingresa la marca del equipo.";
+    if (!isCatalogId(equipment.catalogBrandId) || !equipment.brand.trim()) {
+      return "Selecciona la marca del equipo de las sugerencias.";
     }
 
-    if (!equipment.model.trim()) {
-      return equipmentEntryMode === "catalog"
-        ? "Selecciona el modelo del equipo de las sugerencias."
-        : "Ingresa el modelo del equipo.";
+    if (!isCatalogId(equipment.catalogModelId) || !equipment.model.trim()) {
+      return "Selecciona el modelo del catálogo o agrégalo para continuar.";
     }
 
     return null;
@@ -445,7 +440,6 @@ export function NewReceptionForm({
 
   function clearReceptionValues() {
     setEquipment(createInitialEquipment());
-    setEquipmentEntryMode("catalog");
     setBrandQuery("");
     setModelQuery("");
     setRepairs([]);
@@ -630,13 +624,8 @@ export function NewReceptionForm({
         <EquipmentInformationStep
           value={equipment}
           deviceCatalog={deviceCatalog}
-          mode={equipmentEntryMode}
           brandQuery={brandQuery}
           modelQuery={modelQuery}
-          onModeChange={(mode) => {
-            setEquipmentEntryMode(mode);
-            setStepError(null);
-          }}
           onBrandQueryChange={(query) => {
             setBrandQuery(query);
             setStepError(null);

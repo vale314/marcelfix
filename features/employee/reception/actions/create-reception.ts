@@ -808,6 +808,7 @@ export async function createReception(
       },
 
       p_equipo: {
+        catalog_model_id: request.equipment.catalogModelId ?? null,
         brand: request.equipment.brand,
         model: request.equipment.model,
         model_number: request.equipment.modelNumber,
