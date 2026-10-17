@@ -22,10 +22,16 @@ export type EquipmentCatalog = {
   refresh: () => void;
 };
 
+export type EquipmentCatalogLoaders = {
+  getBrands: typeof getEquipmentBrands;
+  getModels: typeof getEquipmentModels;
+};
+const defaultLoaders: EquipmentCatalogLoaders = { getBrands: getEquipmentBrands, getModels: getEquipmentModels };
+
 type SectionState = EquipmentCatalogPage & { key: string; error: string | null };
 const emptyPage: EquipmentCatalogPage = { options: [], page: 0, total: 0, hasNext: false };
 
-function useCatalogSection(collection: "brands" | "models", brandId: string, query: string, enabled: boolean): EquipmentCatalogSection {
+function useCatalogSection(collection: "brands" | "models", brandId: string, query: string, enabled: boolean, loaders: EquipmentCatalogLoaders): EquipmentCatalogSection {
   const [result, setResult] = useState<SectionState | null>(null);
   const [requestedPage, setRequestedPage] = useState({ key: "", page: 1 });
   const [revision, setRevision] = useState(0);
@@ -42,7 +48,7 @@ function useCatalogSection(collection: "brands" | "models", brandId: string, que
     async function load() {
       let response: EquipmentCatalogResult;
       try {
-        response = collection === "brands" ? await getEquipmentBrands(search, page) : await getEquipmentModels(brandId, search, page);
+        response = collection === "brands" ? await loaders.getBrands(search, page) : await loaders.getModels(brandId, search, page);
       } catch {
         response = { status: "error", message: "No fue posible consultar el catálogo. Inténtalo nuevamente." };
       }
@@ -56,7 +62,7 @@ function useCatalogSection(collection: "brands" | "models", brandId: string, que
     }
     const timer = window.setTimeout(() => { void load(); }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [enabled, available, collection, brandId, search, page, key]);
+  }, [enabled, available, collection, brandId, search, page, key, loaders]);
 
   const refresh = useCallback(() => setRevision(previous => previous + 1), []);
   return {
@@ -70,9 +76,9 @@ function useCatalogSection(collection: "brands" | "models", brandId: string, que
 
 export function useEquipmentCatalog({ brandId = "", brandQuery = "", modelQuery = "", enabled = true }: {
   brandId?: string; brandQuery?: string; modelQuery?: string; enabled?: boolean;
-}): EquipmentCatalog {
-  const brands = useCatalogSection("brands", "", brandQuery, enabled);
-  const models = useCatalogSection("models", brandId, modelQuery, enabled);
+}, loaders: EquipmentCatalogLoaders = defaultLoaders): EquipmentCatalog {
+  const brands = useCatalogSection("brands", "", brandQuery, enabled, loaders);
+  const models = useCatalogSection("models", brandId, modelQuery, enabled, loaders);
   const refresh = useCallback(() => { brands.refresh(); models.refresh(); }, [brands.refresh, models.refresh]);
   return { brands, models, refresh };
 }

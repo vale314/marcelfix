@@ -581,34 +581,40 @@ export type Database = {
       }
       marcas_catalogo: {
         Row: {
+          activo: boolean
           actualizado_en: string
           actualizado_por_admin_id: string | null
           creado_en: string
-          creado_por_empleado_id: string
+          creado_por_admin_id: string | null
+          creado_por_empleado_id: string | null
           id: string
           nombre: string
           nombre_normalizado: string
-          sucursal_origen_id: string
+          sucursal_origen_id: string | null
         }
         Insert: {
+          activo?: boolean
           actualizado_en?: string
           actualizado_por_admin_id?: string | null
           creado_en?: string
-          creado_por_empleado_id: string
+          creado_por_admin_id?: string | null
+          creado_por_empleado_id?: string | null
           id?: string
           nombre: string
           nombre_normalizado?: string
-          sucursal_origen_id: string
+          sucursal_origen_id?: string | null
         }
         Update: {
+          activo?: boolean
           actualizado_en?: string
           actualizado_por_admin_id?: string | null
           creado_en?: string
-          creado_por_empleado_id?: string
+          creado_por_admin_id?: string | null
+          creado_por_empleado_id?: string | null
           id?: string
           nombre?: string
           nombre_normalizado?: string
-          sucursal_origen_id?: string
+          sucursal_origen_id?: string | null
         }
         Relationships: [
           {
@@ -629,37 +635,43 @@ export type Database = {
       }
       modelos_catalogo: {
         Row: {
+          activo: boolean
           actualizado_en: string
           actualizado_por_admin_id: string | null
           creado_en: string
-          creado_por_empleado_id: string
+          creado_por_admin_id: string | null
+          creado_por_empleado_id: string | null
           id: string
           marca_id: string
           nombre: string
           nombre_normalizado: string
-          sucursal_origen_id: string
+          sucursal_origen_id: string | null
         }
         Insert: {
+          activo?: boolean
           actualizado_en?: string
           actualizado_por_admin_id?: string | null
           creado_en?: string
-          creado_por_empleado_id: string
+          creado_por_admin_id?: string | null
+          creado_por_empleado_id?: string | null
           id?: string
           marca_id: string
           nombre: string
           nombre_normalizado?: string
-          sucursal_origen_id: string
+          sucursal_origen_id?: string | null
         }
         Update: {
+          activo?: boolean
           actualizado_en?: string
           actualizado_por_admin_id?: string | null
           creado_en?: string
-          creado_por_empleado_id?: string
+          creado_por_admin_id?: string | null
+          creado_por_empleado_id?: string | null
           id?: string
           marca_id?: string
           nombre?: string
           nombre_normalizado?: string
-          sucursal_origen_id?: string
+          sucursal_origen_id?: string | null
         }
         Relationships: [
           {
@@ -1446,6 +1458,15 @@ export type Database = {
       }
       confirmar_regreso_sucursal_v1: {
         Args: { p_folio_ids: string[]; p_nip_hash: string }
+        Returns: Json
+      }
+      crear_equipo_catalogo_admin_v1: {
+        Args: {
+          p_admin_id: string
+          p_marca_id?: string
+          p_marca_nombre?: string
+          p_modelo_nombre: string
+        }
         Returns: Json
       }
       crear_equipo_catalogo_v1: {
