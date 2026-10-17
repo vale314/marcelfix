@@ -17,6 +17,7 @@ import Link from "next/link";
 
 type EmployeeFolioQuotationProps = {
   data: EmployeeFolioSummary;
+  folioHref?: string;
 };
 
 type EmployeeFolioQuotationPriceProps = {
@@ -80,6 +81,7 @@ export function EmployeeFolioQuotationPrice({
 
 export function EmployeeFolioQuotationView({
   data,
+  folioHref = `/empleado/reparaciones/${data.id}`,
 }: EmployeeFolioQuotationProps) {
   const financial = getFolioFinancialPresentation(data.repairs, data.payment);
 
@@ -276,7 +278,7 @@ export function EmployeeFolioQuotationView({
 
                       <td className="px-5 py-5">
                         <Link
-                          href={`/empleado/reparaciones/${data.id}/reparaciones/${repair.id}`}
+                          href={`${folioHref}/reparaciones/${repair.id}`}
                           prefetch={false}
                           aria-label={`Ver detalle de ${repair.subfolio}`}
                           className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"

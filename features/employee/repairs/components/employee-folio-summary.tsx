@@ -25,7 +25,11 @@ import {
 } from "@/features/employee/repairs/components/employee-folio-quotation";
 
 import type { EmployeeFolioPhysicalCondition } from "@/features/employee/repairs/lib/folio-physical-condition";
-import type { EmployeeFolioSecurity } from "@/features/employee/repairs/lib/folio-security";
+import type {
+  EmployeeFolioSecurity,
+  FolioSecurityField,
+  RevealFolioSecurityResult,
+} from "@/features/employee/repairs/lib/folio-security";
 
 import {
   folioMoney,
@@ -41,6 +45,8 @@ import { GLOBAL_FOLIO_STATES } from "@/features/employee/repairs/lib/repair-list
 
 type EmployeeFolioSummaryProps = {
   data: EmployeeFolioSummary;
+  navigation?: { listHref: string; listLabel: string; folioHref: string };
+  revealSecurityFieldAction?: (folioId: string, field: FolioSecurityField) => Promise<RevealFolioSecurityResult>;
 
   activeTab?:
     | "resumen"
@@ -114,13 +120,15 @@ export function EmployeeFolioSummaryView({
   activeTab = "resumen",
   physicalCondition = null,
   security = null,
+  navigation,
+  revealSecurityFieldAction,
 }: EmployeeFolioSummaryProps) {
   const [printing, setPrinting] = useState<ReceptionPrintDocument | null>(null);
 
   const [printError, setPrintError] = useState<string | null>(null);
 
   const globalState = GLOBAL_FOLIO_STATES[data.state];
-  const folioHref = `/empleado/reparaciones/${data.id}`;
+  const folioHref = navigation?.folioHref ?? `/empleado/reparaciones/${data.id}`;
 
   const financial = getFolioFinancialPresentation(data.repairs, data.payment);
 
@@ -199,11 +207,11 @@ export function EmployeeFolioSummaryView({
   return (
     <div className="space-y-6">
       <Link
-        href="/empleado/reparaciones"
+        href={navigation?.listHref ?? "/empleado/reparaciones"}
         className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-primary"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
-        Volver a reparaciones
+        {navigation?.listLabel ?? "Volver a reparaciones"}
       </Link>
 
       <header className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -320,7 +328,7 @@ export function EmployeeFolioSummaryView({
           </p>
         )
       ) : activeTab === "cotizacion" ? (
-        <EmployeeFolioQuotationView data={data} />
+        <EmployeeFolioQuotationView data={data} folioHref={folioHref} />
       ) : activeTab === "estado-fisico" ? (
         physicalCondition ? (
           <EmployeeFolioPhysicalConditionView
@@ -342,6 +350,7 @@ export function EmployeeFolioSummaryView({
             key={data.id}
             folioId={data.id}
             data={security}
+            revealFieldAction={revealSecurityFieldAction}
           />
         ) : (
           <p
@@ -588,7 +597,7 @@ export function EmployeeFolioSummaryView({
 
                           <td className="px-5 py-5">
                             <Link
-                              href={`/empleado/reparaciones/${data.id}/reparaciones/${repair.id}`}
+                              href={`${folioHref}/reparaciones/${repair.id}`}
                               prefetch={false}
                               aria-label={`Ver detalle de ${repair.subfolio}`}
                               className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
