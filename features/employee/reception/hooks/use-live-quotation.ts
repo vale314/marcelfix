@@ -45,6 +45,7 @@ export type UseLiveQuotationResult = {
   responseToken: string | null;
   quotation: ReceptionQuotation | null;
   errorMessage: string | null;
+  hasExpired: boolean;
   sendRequest: (input: LiveQuotationRequestInput) => Promise<void>;
   retry: () => Promise<void>;
   cancelRequest: () => Promise<void>;
@@ -113,6 +114,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
   const [quotation, setQuotation] = useState<ReceptionQuotation | null>(null);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [hasExpired, setHasExpired] = useState(false);
 
   const requestChannelRef = useRef<RealtimeChannel | null>(null);
 
@@ -166,6 +168,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
     setResponseToken(null);
     setQuotation(null);
     setErrorMessage(null);
+    setHasExpired(false);
   }, []);
 
   const publishClosure = useCallback(
@@ -392,6 +395,10 @@ export function useLiveQuotation(): UseLiveQuotationResult {
           !Number.isFinite(millisecondsUntilExpiration) ||
           millisecondsUntilExpiration <= 0
         ) {
+          if (Number.isFinite(millisecondsUntilExpiration)) {
+            setHasExpired(true);
+          }
+
           throw new Error("La solicitud de cotización ya expiró.");
         }
 
@@ -413,6 +420,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
           setRequestToken(null);
           setResponseToken(null);
           setStatus("error");
+          setHasExpired(true);
 
           setErrorMessage(
             "La solicitud expiró sin recibir una cotización. Puedes intentarlo nuevamente.",
@@ -585,6 +593,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
     responseToken,
     quotation,
     errorMessage,
+    hasExpired,
     sendRequest,
     retry,
     cancelRequest,

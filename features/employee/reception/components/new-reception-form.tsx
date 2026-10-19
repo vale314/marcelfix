@@ -668,6 +668,8 @@ export function NewReceptionForm({
           status={liveQuotation.status}
           quotation={liveQuotation.quotation}
           errorMessage={liveQuotation.errorMessage}
+          requestExpiresAt={liveQuotation.request?.expiresAt ?? null}
+          hasExpired={liveQuotation.hasExpired}
           onSend={() => {
             void handleSendQuotation();
           }}

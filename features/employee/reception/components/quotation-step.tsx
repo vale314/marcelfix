@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import {
   Calculator,
   CheckCircle2,
@@ -49,6 +51,8 @@ type QuotationStepProps = {
   status: QuotationStepStatus;
   quotation: ReceptionQuotation | null;
   errorMessage?: string | null;
+  requestExpiresAt?: number | null;
+  hasExpired?: boolean;
   onSend: () => void;
   onCancelRequest: () => void;
   onRetry: () => void;
@@ -73,6 +77,8 @@ export function QuotationStep({
   status,
   quotation,
   errorMessage,
+  requestExpiresAt = null,
+  hasExpired = false,
   onSend,
   onCancelRequest,
   onRetry,
@@ -83,6 +89,7 @@ export function QuotationStep({
     return (
       <WaitingForQuotation
         isSending={status === "sending"}
+        expiresAt={requestExpiresAt}
         onCancel={onCancelRequest}
       />
     );
@@ -95,6 +102,7 @@ export function QuotationStep({
           errorMessage ?? "No fue posible completar la solicitud de cotización."
         }
         onRetry={onRetry}
+        hasExpired={hasExpired}
       />
     );
   }
@@ -217,11 +225,13 @@ export function QuotationStep({
 
 type WaitingForQuotationProps = {
   isSending: boolean;
+  expiresAt: number | null;
   onCancel: () => void;
 };
 
 function WaitingForQuotation({
   isSending,
+  expiresAt,
   onCancel,
 }: WaitingForQuotationProps) {
   return (
@@ -254,6 +264,10 @@ function WaitingForQuotation({
           : "La cotización aparecerá aquí cuando el técnico termine de capturar todas las reparaciones."}
       </p>
 
+      {!isSending && expiresAt !== null && Number.isFinite(expiresAt) ? (
+        <QuotationCountdown key={expiresAt} expiresAt={expiresAt} />
+      ) : null}
+
       <p className="mx-auto mt-5 max-w-lg rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
         No recargues ni cierres esta pantalla mientras esperas la respuesta.
       </p>
@@ -269,12 +283,83 @@ function WaitingForQuotation({
   );
 }
 
+function QuotationAIPlaceholder() {
+  return (
+    <p role="status" className="mt-5 text-sm font-semibold text-blue-600">
+      Cotizar con AI
+    </p>
+  );
+}
+
+function getRemainingSeconds(expiresAt: number) {
+  return Math.max(0, Math.ceil((expiresAt - Date.now()) / 1_000));
+}
+
+function QuotationCountdown({ expiresAt }: { expiresAt: number }) {
+  const [secondsRemaining, setSecondsRemaining] = useState(() =>
+    getRemainingSeconds(expiresAt),
+  );
+
+  useEffect(() => {
+    if (expiresAt <= Date.now()) {
+      return;
+    }
+
+    const updateRemainingTime = () => {
+      const remaining = getRemainingSeconds(expiresAt);
+      setSecondsRemaining(remaining);
+
+      if (remaining === 0) {
+        window.clearInterval(intervalId);
+      }
+    };
+
+    const intervalId = window.setInterval(updateRemainingTime, 1_000);
+
+    window.addEventListener("focus", updateRemainingTime);
+    document.addEventListener("visibilitychange", updateRemainingTime);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", updateRemainingTime);
+      document.removeEventListener("visibilitychange", updateRemainingTime);
+    };
+  }, [expiresAt]);
+
+  if (secondsRemaining === 0) {
+    return <QuotationAIPlaceholder />;
+  }
+
+  const minutes = Math.floor(secondsRemaining / 60);
+  const seconds = secondsRemaining % 60;
+  const time = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+  return (
+    <div className="mt-5">
+      <p className="text-sm text-slate-500">Tiempo restante</p>
+      <p
+        role="timer"
+        aria-label="Tiempo restante para recibir la cotización"
+        aria-live="off"
+        className="mt-1 text-2xl font-semibold tabular-nums text-blue-600"
+      >
+        {time}
+      </p>
+    </div>
+  );
+}
+
 type QuotationErrorProps = {
   message: string;
   onRetry: () => void;
+  hasExpired?: boolean;
 };
 
-function QuotationError({ message, onRetry }: QuotationErrorProps) {
+function QuotationError({
+  message,
+  onRetry,
+  hasExpired = false,
+}: QuotationErrorProps) {
   return (
     <section className="rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
       <div className="mx-auto grid size-12 place-items-center rounded-full bg-red-50 text-red-600">
@@ -288,6 +373,8 @@ function QuotationError({ message, onRetry }: QuotationErrorProps) {
       <p role="alert" className="mx-auto mt-2 max-w-lg text-sm text-red-600">
         {message}
       </p>
+
+      {hasExpired ? <QuotationAIPlaceholder /> : null}
 
       <button
         type="button"
