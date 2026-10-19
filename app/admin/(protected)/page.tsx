@@ -5,12 +5,14 @@ import { ActivityChart } from "@/features/admin/metrics/components/activity-char
 import { EmployeeActivityTable } from "@/features/admin/metrics/components/employee-activity-table";
 import { MetricCard } from "@/features/admin/metrics/components/metric-card";
 import { MetricsFilters } from "@/features/admin/metrics/components/metrics-filters";
+import { RepairedEquipmentByBrand } from "@/features/admin/metrics/components/repaired-equipment-by-brand";
 import {
   resolveMetricsFilters,
   type MetricsSearchParams,
 } from "@/features/admin/metrics/lib/resolve-metrics-filters";
 import { getMetricsSummary } from "@/features/admin/metrics/queries/get-metrics-summary";
 import { getPeriodActivity } from "@/features/admin/metrics/queries/get-period-activity";
+import { getRepairedEquipmentByBrand } from "@/features/admin/metrics/queries/get-repaired-equipment-by-brand";
 import { createClient } from "@/lib/supabase/server";
 import { BranchActivityTable } from "@/features/admin/metrics/components/branch-activity-table";
 import { MetricsCriteria } from "@/features/admin/metrics/components/metrics-criteria";
@@ -26,7 +28,7 @@ export default async function AdminHomePage({
   const filters = resolveMetricsFilters(resolvedSearchParams);
   const supabase = await createClient();
 
-  const [branchesResult, employeesResult, summary, periodActivity] =
+  const [branchesResult, employeesResult, summary, periodActivity, brandRepairs] =
     await Promise.all([
       supabase
         .from("sucursales")
@@ -40,6 +42,7 @@ export default async function AdminHomePage({
         .order("nombre_completo"),
       getMetricsSummary(filters),
       getPeriodActivity(filters),
+      getRepairedEquipmentByBrand(filters),
     ]);
 
   if (branchesResult.error) {
@@ -120,6 +123,8 @@ export default async function AdminHomePage({
         </section>
 
         <ActivityChart data={summary.activityByDay} />
+
+        <RepairedEquipmentByBrand result={brandRepairs} />
 
         <EmployeeActivityTable rows={periodActivity.employees} />
         <BranchActivityTable rows={periodActivity.branches} />

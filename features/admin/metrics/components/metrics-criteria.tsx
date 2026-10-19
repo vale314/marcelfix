@@ -2,6 +2,11 @@ import { Info } from "lucide-react";
 
 const criteria = [
   {
+    title: "Equipos reparados por marca",
+    description:
+      "Folios únicos con al menos una reparación finalizada durante el periodo. La fecha es la de finalización; sucursal y empleado corresponden a la recepción del equipo. Se agrupan por la marca guardada en el folio.",
+  },
+  {
     title: "Acciones realizadas",
     description:
       "Cantidad de registros de auditoría generados durante el periodo seleccionado.",
