@@ -1,4 +1,6 @@
+import { loadSales } from "@/features/quotations/server/commercial-prices";
 import "server-only";
+import { describe, type Params } from "@/features/admin/ganancias/model";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getEquipmentName } from "@/features/admin/equipment/lib/equipment-list";
@@ -6,7 +8,7 @@ import { getEquipmentName } from "@/features/admin/equipment/lib/equipment-list"
 import { getAdminEquipmentSession } from "@/features/admin/equipment/queries/get-admin-equipment-session";
 import { getFolioQuotationMode } from "@/features/employee/repairs/lib/folio-quotation-presentation";
 import {
-  getFolioRepairPrice,
+  getCommercialRepairPrice,
   type EmployeeFolioRepair,
   type FolioEstimateRow,
   type FolioQuotationRow,
@@ -19,6 +21,8 @@ import type {
 
 
 type QuotationDatabaseRow = FolioQuotationRow & {
+  monto_refacciones_adicionales: number | null;
+  monto_honorarios_adicionales: number | null;
   id: string;
   creado_en: string;
   respondido_en: string | null;
@@ -95,7 +99,7 @@ const selection = `
     quotation:cotizaciones!fk_cotizaciones_reparacion (
       id, monto_refacciones, monto_honorarios, estado_cotizacion,
       creado_en, respondido_en,
-      monto_recotizacion, motivo_recotizacion, estado_recotizacion,
+      monto_refacciones_adicionales, monto_honorarios_adicionales, monto_recotizacion, motivo_recotizacion, estado_recotizacion,
       recotizado_en, recotizacion_respondida_en,
       quotedBy:tecnicos!fk_cotizaciones_tecnico (nombre_completo),
       extraQuotedBy:tecnicos!fk_cotizaciones_tecnico_recotizacion (
@@ -129,8 +133,9 @@ function toCents(value: number | string) {
 
 function mapExtraQuotation(
   quotation: QuotationDatabaseRow,
+  additional: number | null,
 ): RepairDetailExtraQuotation | null {
-  if (quotation.monto_recotizacion === null) {
+  if (additional === null) {
     return null;
   }
 
@@ -143,7 +148,7 @@ function mapExtraQuotation(
   }
 
   return {
-    amountCents: toCents(quotation.monto_recotizacion),
+    amountCents: toCents(additional),
     reason: quotation.motivo_recotizacion,
     state: quotation.estado_recotizacion,
     quotedBy: quotation.extraQuotedBy?.nombre_completo ?? null,
@@ -200,6 +205,7 @@ export async function getAdminRepairDetail(
       (repair) => repair.folio_id === folio.id,
     );
 
+    const sales = await loadSales(repairRows.map((item) => item.id));
     const selectedRepair = repairRows.find((repair) => repair.id === repairId);
 
     if (!selectedRepair) {
@@ -214,23 +220,65 @@ export async function getAdminRepairDetail(
       problemDescription: repair.descripcion_problema,
       state: repair.estado,
       updatedAt: repair.actualizado_en,
-      price: getFolioRepairPrice(repair.quotation, repair.estimate),
+      price: getCommercialRepairPrice(
+        repair.quotation,
+        repair.estimate,
+        sales.get(repair.id),
+      ),
     }));
 
     const quotation = selectedRepair.quotation;
     const estimate = selectedRepair.estimate;
-    const price = getFolioRepairPrice(quotation, estimate);
+    const sale = sales.get(selectedRepair.id);
+    const price = getCommercialRepairPrice(quotation, estimate, sale);
 
+    const { data: condition, error: conditionError } = await supabase.rpc(
+      "detalle_ganancia_v1",
+      { p_reparacion: selectedRepair.id },
+    );
+    if (conditionError) throw conditionError;
+    const frozen = condition as
+      | (Params & {
+          alcance_aplicado: string;
+          congelado_en: string;
+          version_calculo: number;
+        })
+      | null;
+    const policy = frozen
+      ? [
+          frozen.alcance_aplicado === "subcategoria"
+            ? "subcategoría"
+            : frozen.alcance_aplicado,
+          describe(frozen),
+          "V" + frozen.version_calculo,
+          new Date(frozen.congelado_en).toLocaleDateString("es-MX", {
+            timeZone: "America/Mexico_City",
+          }),
+        ].join(" · ")
+      : "Anterior al motor de ganancias";
     const quotationData = quotation
       ? {
           id: quotation.id,
-          partsCents: toCents(quotation.monto_refacciones),
-          laborCents: toCents(quotation.monto_honorarios),
+          priceCents: toCents(sale!.inicial),
+          internal: {
+            policy,
+            partsCents: toCents(quotation.monto_refacciones),
+            laborCents: toCents(quotation.monto_honorarios),
+            extraCents: toCents(quotation.monto_recotizacion ?? 0),
+            extraPartsCents:
+              quotation.monto_refacciones_adicionales == null
+                ? null
+                : toCents(quotation.monto_refacciones_adicionales),
+            extraLaborCents:
+              quotation.monto_honorarios_adicionales == null
+                ? null
+                : toCents(quotation.monto_honorarios_adicionales),
+          },
           state: quotation.estado_cotizacion,
           quotedBy: quotation.quotedBy?.nombre_completo ?? null,
           quotedAt: quotation.creado_en,
           respondedAt: quotation.respondido_en,
-          extra: mapExtraQuotation(quotation),
+          extra: mapExtraQuotation(quotation, sale!.adicional),
         }
       : null;
 

@@ -7,7 +7,7 @@ export { REPAIR_STATES } from "@/features/employee/repairs/lib/folio-summary";
 
 export type WorkshopFolioRepair = EmployeeFolioRepair;
 
-export type WorkshopFolioSummary = EmployeeFolioSummary & {
+export type WorkshopFolioSummary = Omit<EmployeeFolioSummary, "payment"> & {
   workshopReceivedAt: string;
 };
 

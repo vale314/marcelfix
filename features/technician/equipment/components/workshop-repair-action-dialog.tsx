@@ -48,7 +48,6 @@ export function WorkshopRepairActionDialog({ selection, onCancelAction, onRefres
   const [diagnosis, setDiagnosis] = useState(snapshot.repair.diagnosis ?? "");
   const [parts, setParts] = useState("0.00");
   const [labor, setLabor] = useState("0.00");
-  const [extraAmount, setExtraAmount] = useState("");
   const [reason, setReason] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -70,7 +69,11 @@ export function WorkshopRepairActionDialog({ selection, onCancelAction, onRefres
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
     dialog.querySelector<HTMLElement>("[data-repair-focus]")?.focus();
-    return () => { preparationVersion.current++; if (dialog.open) dialog.close(); };
+    const pendingPreparation = preparationVersion;
+    return () => {
+      pendingPreparation.current++;
+      if (dialog.open) dialog.close();
+    };
   }, []);
   useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
 
@@ -132,12 +135,71 @@ export function WorkshopRepairActionDialog({ selection, onCancelAction, onRefres
           {operation === "finalizar" && <p className="text-sm leading-6 text-slate-600">Confirma que terminaste correctamente el trabajo de este subfolio. El equipo finalizará cuando todas sus reparaciones estén cerradas.</p>}
           {operation === "eliminar_foto" && <p className="text-sm leading-6 text-slate-600">Se eliminará esta evidencia del subfolio. Confirma que seleccionaste la fotografía correcta.</p>}
           {operation === "diagnostico" && <div><label htmlFor="repair-diagnosis" className="text-sm font-semibold">Diagnóstico técnico</label><textarea id="repair-diagnosis" name="diagnosis" data-repair-focus rows={7} maxLength={10_000} value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} disabled={blocked} className={`${inputClass} py-3`} /><p className="mt-2 text-xs text-slate-500">Registra los resultados de la revisión y las observaciones del trabajo.</p></div>}
-          {operation === "cotizar" && <div className="grid gap-4 sm:grid-cols-2">
-            <div><label htmlFor="repair-parts" className="text-sm font-semibold">Refacciones (MXN)</label><input id="repair-parts" name="parts" data-repair-focus inputMode="decimal" required maxLength={13} pattern="[0-9]{1,10}([.][0-9]{1,2})?" value={parts} onChange={(event) => setParts(event.target.value)} disabled={blocked} className={inputClass} /></div>
-            <div><label htmlFor="repair-labor" className="text-sm font-semibold">Honorarios (MXN)</label><input id="repair-labor" name="labor" inputMode="decimal" required maxLength={13} pattern="[0-9]{1,10}([.][0-9]{1,2})?" value={labor} onChange={(event) => setLabor(event.target.value)} disabled={blocked} className={inputClass} /></div>
-            <p className="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700 sm:col-span-2">Total: {folioMoney(total)}</p>
-          </div>}
-          {operation === "recotizar" && <div><label htmlFor="repair-extra" className="text-sm font-semibold">Monto adicional (MXN)</label><input id="repair-extra" name="extraAmount" data-repair-focus inputMode="decimal" required maxLength={13} pattern="[0-9]{1,10}([.][0-9]{1,2})?" placeholder="0.00" value={extraAmount} onChange={(event) => setExtraAmount(event.target.value)} disabled={blocked} className={inputClass} /><p className="mt-2 text-xs leading-5 text-slate-500">Captura únicamente el adicional. La cotización original se conserva y la reparación quedará esperando al cliente.</p></div>}
+          {(operation === "cotizar" || operation === "recotizar") && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="repair-parts" className="text-sm font-semibold">
+                  {operation === "recotizar" ? "Refacciones adicionales" : "Refacciones"}{" "}
+                  (MXN)
+                </label>
+                <input
+                  id="repair-parts"
+                  name="parts"
+                  data-repair-focus
+                  inputMode="decimal"
+                  required
+                  maxLength={13}
+                  pattern="[0-9]{1,10}([.][0-9]{1,2})?"
+                  value={parts}
+                  onChange={(event) => setParts(event.target.value)}
+                  disabled={blocked}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="repair-labor" className="text-sm font-semibold">
+                  {operation === "recotizar" ? "Honorarios adicionales" : "Honorarios"} (MXN)
+                </label>
+                <input
+                  id="repair-labor"
+                  name="labor"
+                  inputMode="decimal"
+                  required
+                  maxLength={13}
+                  pattern="[0-9]{1,10}([.][0-9]{1,2})?"
+                  value={labor}
+                  onChange={(event) => setLabor(event.target.value)}
+                  disabled={blocked}
+                  className={inputClass}
+                />
+              </div>
+              <p className="rounded-lg bg-blue-50 p-3 text-sm font-semibold text-blue-700 sm:col-span-2">
+                {operation === "recotizar" ? "Total adicional" : "Total"} ·{" "}
+                {folioMoney(total)}
+              </p>
+            </div>
+          )}
+          {operation === "recotizar" && (
+            <div className="space-y-2 text-sm">
+              <p>
+                Captura únicamente lo que se suma a tus costos anteriores. Usa 0 en el
+                concepto que no cambie.
+              </p>
+              <label className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  name="sameScope"
+                  disabled={blocked}
+                  className="mt-1"
+                />
+                Confirmo que se mantiene el mismo trabajo y solo cambiaron los costos.
+              </label>
+              <p className="text-xs text-slate-500">
+                Si cambió el trabajo o tienes dudas, deja la casilla sin marcar para
+                solicitar autorización.
+              </p>
+            </div>
+          )}
           {(operation === "recotizar" || operation === "rechazar") && <div><label htmlFor="repair-reason" className="text-sm font-semibold">{operation === "recotizar" ? "Motivo de la recotización" : "Motivo del rechazo"}</label><textarea id="repair-reason" name="reason" rows={4} required maxLength={5_000} value={reason} onChange={(event) => setReason(event.target.value)} disabled={blocked} className={`${inputClass} py-3`} /></div>}
           {operation === "agregar_foto" && <div>
             <label htmlFor="repair-photo" className="text-sm font-semibold">Fotografía de evidencia</label>

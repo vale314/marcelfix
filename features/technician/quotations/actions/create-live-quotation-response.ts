@@ -1,4 +1,5 @@
 "use server";
+import { freezePrices } from "@/features/quotations/server/commercial-prices";
 
 import { getWorkshopSession } from "@/features/technician/auth/queries/get-workshop-session";
 import {
@@ -134,6 +135,7 @@ export async function createLiveQuotationResponse(
       };
     }
 
+    const prices = await freezePrices(request, items);
     const now = Date.now();
 
     if (request.expiresAt <= now) {
@@ -156,7 +158,7 @@ export async function createLiveQuotationResponse(
       expiresAt: request.expiresAt,
     };
 
-    const token = createLiveQuotationResponseToken(response);
+    const token = createLiveQuotationResponseToken({ ...response, prices });
 
     return {
       status: "success",

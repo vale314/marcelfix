@@ -1,4 +1,5 @@
 "use server";
+import { freezePrices } from "@/features/quotations/server/commercial-prices";
 
 import { getEmployeeSessionBranch } from "@/features/employee/auth/queries/get-employee-session-branch";
 import type { ReceptionQuotation } from "@/features/quotations/lib/reception-quotation";
@@ -38,7 +39,11 @@ export async function createAiReceptionQuotation(input: { requestToken: string }
     if (!currentRequest) {
       return { status: "error", message: "La recepción expiró durante la búsqueda. Solicita una nueva cotización." };
     }
-    const { payload, token } = createAiReceptionQuotationToken(input.requestToken, items);
+    const { payload, token } = createAiReceptionQuotationToken(
+      input.requestToken,
+      items,
+      await freezePrices(currentRequest),
+    );
     return { status: "success", quotation: {
       source: "ai", requestId: payload.requestId, quotedAt: payload.quotedAt,
       items: payload.items, verificationToken: token,

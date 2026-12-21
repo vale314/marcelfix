@@ -1,10 +1,7 @@
 import "server-only";
 
 import {
-  getFolioPaymentSummary,
   getFolioRepairPrice,
-  type FolioEstimateRow,
-  type FolioPaymentRow,
   type FolioQuotationRow,
   type RepairState,
 } from "@/features/employee/repairs/lib/folio-summary";
@@ -47,7 +44,6 @@ type FolioSummaryDatabaseRow = Pick<
   deliveredBy: {
     nombre_completo: string;
   } | null;
-  payments: FolioPaymentRow[];
   repairs: Array<{
     id: string;
     subfolio: string;
@@ -61,7 +57,6 @@ type FolioSummaryDatabaseRow = Pick<
       } | null;
     } | null;
     quotation: FolioQuotationRow | null;
-    estimate: FolioEstimateRow | null;
   }>;
 };
 
@@ -94,10 +89,6 @@ const selection = `
   deliveredBy:empleados!fk_folios_empleado_entrega (
     nombre_completo
   ),
-  payments:pagos!fk_pagos_folio (
-    tipo_pago,
-    monto
-  ),
   repairs:reparaciones!fk_reparaciones_folio (
     id,
     subfolio,
@@ -116,10 +107,6 @@ const selection = `
       estado_cotizacion,
       monto_recotizacion,
       estado_recotizacion
-    ),
-    estimate:estimaciones_ia!fk_estimaciones_ia_reparacion (
-      monto_minimo,
-      monto_maximo
     )
   )
 `;
@@ -199,11 +186,9 @@ export async function getWorkshopFolioSummary(
         problemDescription: repair.descripcion_problema,
         state: repair.estado,
         updatedAt: repair.actualizado_en,
-        price: getFolioRepairPrice(repair.quotation, repair.estimate),
+        price: getFolioRepairPrice(repair.quotation, null),
       }))
-      .sort((a, b) =>
-        a.subfolio.localeCompare(b.subfolio, "es", { numeric: true }),
-      );
+      .sort((a, b) => a.subfolio.localeCompare(b.subfolio, "es", { numeric: true }));
 
     const brand = row.marca.trim();
     const model = row.modelo.trim();
@@ -249,7 +234,6 @@ export async function getWorkshopFolioSummary(
         deliveredBy: row.deliveredBy?.nombre_completo ?? null,
         deliveredAt: row.entregado_en,
         repairs,
-        payment: getFolioPaymentSummary(repairs, row.payments ?? []),
       },
     };
   } catch {

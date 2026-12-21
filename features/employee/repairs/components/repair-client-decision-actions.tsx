@@ -44,20 +44,13 @@ function DecisionConfirmation({
 
   const id = useId();
   const approving = decision === "autorizada";
-  const baseCents = quotation.partsCents + quotation.laborCents;
+  const baseCents = quotation.priceCents;
   const extra = quotation.extra;
 
   const blocked =
     pending || state.status === "success" || state.refreshRequired;
 
-  const revision = JSON.stringify({
-    partsCents: quotation.partsCents,
-    laborCents: quotation.laborCents,
-    quotedAt: quotation.quotedAt,
-    extraCents: extra?.amountCents ?? null,
-    extraReason: extra?.reason ?? null,
-    extraQuotedAt: extra?.quotedAt ?? null,
-  });
+  const revision = data.revisionToken ?? "";
 
   return (
     <form
@@ -77,16 +70,12 @@ function DecisionConfirmation({
         {approving ? "Confirmar autorización" : "Confirmar rechazo"}
       </h3>
 
-      <p className="mt-2 font-mono text-xs text-slate-500">
-        {data.repair.subfolio}
-      </p>
+      <p className="mt-2 font-mono text-xs text-slate-500">{data.repair.subfolio}</p>
 
       <dl className="mt-3 space-y-2 text-xs">
         <div className="flex justify-between gap-3">
           <dt className="text-slate-500">Cotización inicial</dt>
-          <dd className="font-semibold text-slate-900">
-            {folioMoney(baseCents)}
-          </dd>
+          <dd className="font-semibold text-slate-900">{folioMoney(baseCents)}</dd>
         </div>
 
         {target === "requote" && extra && (
@@ -106,6 +95,18 @@ function DecisionConfirmation({
             </div>
           </>
         )}
+        {approving && data.balanceIfAcceptedCents != null && (
+          <div className="flex justify-between gap-3 border-t border-slate-200 pt-2">
+            <dt className="text-slate-600">
+              {data.balanceIfAcceptedCents < 0
+                ? "Saldo a favor si se autoriza"
+                : "Saldo del equipo si se autoriza"}
+            </dt>
+            <dd className="font-semibold text-slate-900">
+              {folioMoney(Math.abs(data.balanceIfAcceptedCents))}
+            </dd>
+          </div>
+        )}
       </dl>
 
       {target === "requote" && extra && (
@@ -122,7 +123,7 @@ function DecisionConfirmation({
       >
         {approving
           ? target === "requote"
-            ? "Registrarás que el cliente autorizó el adicional. La reparación quedará Autorizada hasta que el técnico acepte y continúe."
+            ? "Registrarás que el cliente autorizó el adicional. La reparación volverá a estar en proceso en el taller."
             : "Registrarás que el cliente autorizó la cotización inicial."
           : target === "requote"
             ? "Rechazar el adicional rechaza toda esta reparación, incluida la cotización inicial. El subfolio completo quedará excluido del total del equipo."
@@ -130,10 +131,7 @@ function DecisionConfirmation({
       </p>
 
       <div className="mt-4">
-        <label
-          htmlFor={`${id}-nip`}
-          className="text-xs font-semibold text-slate-700"
-        >
+        <label htmlFor={`${id}-nip`} className="text-xs font-semibold text-slate-700">
           NIP del empleado
         </label>
 
@@ -160,12 +158,9 @@ function DecisionConfirmation({
             {state.fieldErrors.employeeNip}
           </p>
         ) : (
-          <p
-            id={`${id}-nip-help`}
-            className="mt-2 text-xs leading-5 text-slate-500"
-          >
-            Ingresa tus 4 dígitos para identificar quién registra la respuesta
-            del cliente.
+          <p id={`${id}-nip-help`} className="mt-2 text-xs leading-5 text-slate-500">
+            Ingresa tus 4 dígitos para identificar quién registra la respuesta del
+            cliente.
           </p>
         )}
       </div>

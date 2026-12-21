@@ -19,12 +19,6 @@ export type QuotationRequestRepair = {
   problemDescription: string;
 };
 
-export type QuotationResponseItem = {
-  repairTypeId: string;
-  partsAmount: number;
-  laborAmount: number;
-};
-
 import {
   getQuotationItemRange,
   getQuotationRange,
@@ -65,11 +59,6 @@ type QuotationStepProps = {
   onAccept: () => void;
   onReject: () => void;
 };
-
-const currencyFormatter = new Intl.NumberFormat("es-MX", {
-  style: "currency",
-  currency: "MXN",
-});
 
 const dateTimeFormatter = new Intl.DateTimeFormat("es-MX", {
   dateStyle: "medium",
@@ -540,29 +529,13 @@ function ReceivedQuotation({
               </div>
 
               <div id={detailsId}>
-                {"partsAmount" in item ? (
-                  <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <dt className="text-slate-500">Refacciones</dt>
-                      <dd className="mt-1 font-medium text-slate-700">
-                        {currencyFormatter.format(item.partsAmount)}
-                      </dd>
-                    </div>
-
-                    <div>
-                      <dt className="text-slate-500">Mano de obra</dt>
-                      <dd className="mt-1 font-medium text-slate-700">
-                        {currencyFormatter.format(item.laborAmount)}
-                      </dd>
-                    </div>
-                  </dl>
-                ) : (
+                {"minimumAmount" in item && (
                   <p className="mt-4 text-sm text-blue-700">
-                    Rango estimado total de esta reparación. El técnico confirmará
-                    el precio antes de enviar el equipo al taller.
+                    Rango estimado total de esta reparación. El técnico confirmará el
+                    precio antes de enviar el equipo al taller.
                   </p>
                 )}
-                {!("partsAmount" in item) && (
+                {"minimumAmount" in item && (
                   <AiQuotationReferences references={item.references} />
                 )}
               </div>

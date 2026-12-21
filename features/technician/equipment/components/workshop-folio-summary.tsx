@@ -9,8 +9,6 @@ import type { EmployeeFolioPhysicalCondition } from "@/features/employee/repairs
 import type { EmployeeFolioSummary } from "@/features/employee/repairs/lib/folio-summary";
 import type { EmployeeFolioSecurity } from "@/features/employee/repairs/lib/folio-security";
 import {
-  folioMoney,
-  getFolioFinancialPresentation,
 } from "@/features/employee/repairs/lib/folio-quotation-presentation";
 import { GLOBAL_FOLIO_STATES } from "@/features/technician/equipment/lib/equipment-list";
 import { WorkshopFolioSecurityView } from "@/features/technician/equipment/components/workshop-folio-security";
@@ -31,7 +29,7 @@ type WorkshopFolioSummaryProps = {
       preview?: undefined;
     }
   | {
-      data: EmployeeFolioSummary;
+      data: Omit<EmployeeFolioSummary, "payment">;
       activeTab?: Exclude<WorkshopFolioTab, "seguridad">;
       security?: never;
       preview: { sentAt: string; problemDescription: string };
@@ -99,7 +97,7 @@ export function WorkshopFolioSummaryView({
   const visibleTab = incoming && activeTab === "seguridad" ? "resumen" : activeTab;
   const workshopReceivedAt = "workshopReceivedAt" in data ? data.workshopReceivedAt : null;
 
-  const financial = getFolioFinancialPresentation(data.repairs, data.payment);
+  const complete = data.repairs.every((r) => r.price.source === "quotation");
 
   const availableTabs = [
     {
@@ -280,46 +278,7 @@ export function WorkshopFolioSummaryView({
               ))}
             </SummaryCard>
 
-            <SummaryCard title="Resumen de pago">
-              <SummaryAmount
-                label={financial.totalLabel}
-                value={financial.totalValue}
-              />
 
-              <SummaryAmount
-                label="Anticipo recibido"
-                value={folioMoney(data.payment.advanceCents)}
-              />
-
-              {data.payment.settlementCents > 0 && (
-                <SummaryAmount
-                  label="Liquidación recibida"
-                  value={folioMoney(data.payment.settlementCents)}
-                />
-              )}
-
-              <SummaryAmount
-                label={financial.balanceLabel}
-                value={financial.balanceValue}
-              />
-
-              <p className="text-xs text-slate-400">Importes en MXN.</p>
-
-              {financial.mode === "incomplete" && (
-                <p className="text-xs leading-5 text-amber-700">
-                  El presupuesto se mostrará cuando todas las reparaciones
-                  tengan una estimación de IA o todas estén cotizadas por el
-                  técnico.
-                </p>
-              )}
-
-              {data.payment.pendingExtras > 0 && (
-                <p className="text-xs leading-5 text-amber-700">
-                  Los adicionales pendientes de autorización aún no están
-                  incluidos en el total.
-                </p>
-              )}
-            </SummaryCard>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -424,10 +383,7 @@ export function WorkshopFolioSummaryView({
                       const state = REPAIR_STATES[repair.state];
 
                       return (
-                        <tr
-                          key={repair.id}
-                          className="align-top hover:bg-slate-50/60"
-                        >
+                        <tr key={repair.id} className="align-top hover:bg-slate-50/60">
                           <td className="whitespace-nowrap px-5 py-5 font-mono text-xs font-semibold text-primary">
                             {repair.subfolio}
                           </td>
@@ -457,9 +413,7 @@ export function WorkshopFolioSummaryView({
                           <td className="px-5 py-5">
                             <EmployeeFolioQuotationPrice
                               repair={repair}
-                              quotationComplete={
-                                financial.mode !== "incomplete"
-                              }
+                              quotationComplete={complete}
                             />
                           </td>
 
@@ -469,16 +423,18 @@ export function WorkshopFolioSummaryView({
                             </time>
                           </td>
 
-                          {!incoming && <td className="px-5 py-5">
-                            <Link
-                              href={`/tecnico/equipos/${data.id}/reparaciones/${repair.id}`}
-                              prefetch={false}
-                              aria-label={`Ver detalle de ${repair.subfolio}`}
-                              className="inline-flex whitespace-nowrap rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-primary hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                            >
-                              Ver detalle
-                            </Link>
-                          </td>}
+                          {!incoming && (
+                            <td className="px-5 py-5">
+                              <Link
+                                href={`/tecnico/equipos/${data.id}/reparaciones/${repair.id}`}
+                                prefetch={false}
+                                aria-label={`Ver detalle de ${repair.subfolio}`}
+                                className="inline-flex whitespace-nowrap rounded-lg border border-blue-200 px-3 py-2 text-xs font-semibold text-primary hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              >
+                                Ver detalle
+                              </Link>
+                            </td>
+                          )}
                         </tr>
                       );
                     })

@@ -9,6 +9,7 @@ import {
   MapPin,
   MonitorSmartphone,
   Tags,
+  Calculator,
   UserRound,
   Users,
   Wrench,
@@ -43,6 +44,11 @@ const navigationItems = [
     icon: Tags,
   },
   {
+    label: "Ganancias",
+    href: "/admin/ganancias",
+    icon: Calculator,
+  },
+  {
     label: "Sucursales",
     href: "/admin/sucursales",
     icon: Building2,
@@ -70,7 +76,7 @@ export function AdminSidebar() {
 
       <nav
         aria-label="Navegación administrativa"
-        className="flex-1 space-y-1 px-4 py-4"
+        className="flex-1 overflow-y-auto space-y-1 px-4 py-4"
       >
         {navigationItems.map((item) => {
           const Icon = item.icon;

@@ -68,7 +68,12 @@ function parseConfirmation(value: unknown, folioId: string, repairId: string, op
     (data.technicianName !== null && typeof data.technicianName !== "string")
   ) return null;
   const expected = { iniciar: "en_reparacion", diagnostico: "en_reparacion", cotizar: "esperando_cliente", recotizar: "esperando_cliente", finalizar: "finalizada", rechazar: "rechazada_por_tecnico", agregar_foto: "en_reparacion", eliminar_foto: "en_reparacion" } as const;
-  if (data.repairState !== expected[operation] || !["en_reparacion", "esperando_cliente", "finalizado"].includes(data.globalState)) return null;
+  if (
+    (data.repairState !== expected[operation] &&
+      !(operation === "recotizar" && data.repairState === "en_reparacion")) ||
+    !["en_reparacion", "esperando_cliente", "finalizado"].includes(data.globalState)
+  )
+    return null;
   if (requiresWorkshopTechnicianNip(operation) && (typeof data.technicianName !== "string" || !data.technicianName.trim())) return null;
   return {
     folioId, repairId, operation,
@@ -107,29 +112,42 @@ export async function updateWorkshopRepair(
   const nip = typeof nipValue === "string" ? nipValue.trim() : "";
   if (requiresWorkshopTechnicianNip(operation) && !isValidAccessCode(nip)) return failure("Ingresa el NIP del técnico de cuatro dígitos.", "technicianNip");
 
-  const data: Record<string, string | number> = {};
+  const data: Record<string, string | number | boolean> = {};
   if (operation === "diagnostico") {
     const diagnosis = formData.get("diagnosis");
     if (typeof diagnosis !== "string" || diagnosis.length > 10_000) return failure("El diagnóstico debe tener hasta 10,000 caracteres.", "diagnosis");
     data.diagnosis = diagnosis;
   }
-  if (operation === "cotizar") {
+  if (operation === "cotizar" || operation === "recotizar") {
     const parts = parseWorkshopCurrencyCents(formData.get("parts"));
     const labor = parseWorkshopCurrencyCents(formData.get("labor"));
-    if (parts === null) return failure("Ingresa un importe de refacciones válido con hasta dos decimales.", "parts");
-    if (labor === null) return failure("Ingresa un importe de honorarios válido con hasta dos decimales.", "labor");
-    if (parts + labor <= 0) return failure("El total de la cotización debe ser mayor que cero.", "parts");
-    data.partsCents = parts; data.laborCents = labor;
+    if (parts === null)
+      return failure(
+        "Ingresa un importe de refacciones válido con hasta dos decimales.",
+        "parts",
+      );
+    if (labor === null)
+      return failure(
+        "Ingresa un importe de honorarios válido con hasta dos decimales.",
+        "labor",
+      );
+    if (parts + labor <= 0)
+      return failure("El total de la cotización debe ser mayor que cero.", "parts");
+    if (operation === "cotizar") {
+      data.partsCents = parts;
+      data.laborCents = labor;
+    } else {
+      if (parts + labor > 999999999999)
+        return failure("El adicional excede el límite.", "parts");
+      data.extraPartsCents = parts;
+      data.extraLaborCents = labor;
+      data.sameScope = formData.get("sameScope") === "on";
+    }
   }
   if (operation === "recotizar" || operation === "rechazar") {
     const reason = formData.get("reason");
     if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 5_000) return failure("Ingresa un motivo de hasta 5,000 caracteres.", "reason");
     data.reason = reason.trim();
-    if (operation === "recotizar") {
-      const extra = parseWorkshopCurrencyCents(formData.get("extraAmount"));
-      if (extra === null || extra <= 0) return failure("El adicional debe ser mayor que cero y tener hasta dos decimales.", "extraAmount");
-      data.extraCents = extra;
-    }
   }
   if (operation === "eliminar_foto") {
     const photoId = uuid(formData.get("photoId"));
@@ -208,9 +226,17 @@ export async function updateWorkshopRepair(
     try { revalidatePath(path); } catch { refreshRequired = true; }
   }
   const messages: Record<WorkshopRepairOperation, string> = {
-    iniciar: "La reparación está en proceso.", diagnostico: "Diagnóstico actualizado.", cotizar: "Cotización registrada. Está pendiente la respuesta del cliente.",
-    recotizar: "Recotización registrada. La reparación queda esperando al cliente.", finalizar: "Reparación finalizada.", rechazar: "Reparación rechazada por técnico.",
-    agregar_foto: "Evidencia agregada.", eliminar_foto: "Evidencia eliminada.",
+    iniciar: "La reparación está en proceso.",
+    diagnostico: "Diagnóstico actualizado.",
+    cotizar: "Cotización registrada. Está pendiente la respuesta del cliente.",
+    recotizar:
+      confirmation.repairState === "en_reparacion"
+        ? "Recotización autorizada. Continúa con la reparación."
+        : "Recotización registrada. La reparación queda esperando al cliente.",
+    finalizar: "Reparación finalizada.",
+    rechazar: "Reparación rechazada por técnico.",
+    agregar_foto: "Evidencia agregada.",
+    eliminar_foto: "Evidencia eliminada.",
   };
   return { status: "success", message: messages[operation], fieldErrors: {}, refreshRequired, sessionExpired: false, confirmation };
 }

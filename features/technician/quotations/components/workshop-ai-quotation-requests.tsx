@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { formatQuotationRange } from "@/features/quotations/lib/reception-quotation";
 import { aiQuotationPageSize, type PendingAiQuotationsPage } from "@/features/technician/quotations/lib/pending-ai-quotations";
 
 const dates = new Intl.DateTimeFormat("es-MX", {
@@ -47,7 +46,7 @@ export function WorkshopAiQuotationRequests({ data, page, errorMessage }: {
             </div>
             <Link href={`/tecnico/cotizaciones/recepciones-ia/${request.folioId}`} className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">Cotizar ahora</Link>
           </div>
-          <ul className="mt-4 space-y-2">{request.repairs.map(repair => <li key={repair.repairId} className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-800">{repair.subfolio} · {repair.repairTypeName}</p><p className="mt-1 text-blue-700">{formatQuotationRange(repair)}</p></li>)}</ul>
+          <ul className="mt-4 space-y-2">{request.repairs.map(repair => <li key={repair.repairId} className="rounded-lg bg-slate-50 p-3 text-sm"><p className="font-medium text-slate-800">{repair.subfolio} · {repair.repairTypeName}</p></li>)}</ul>
         </article>)}</div>}
     {data && (pages > 1 || page > 1) && <nav aria-label="Páginas de recepciones con AI" className="flex items-center justify-between border-t border-slate-200 p-5 text-sm">
       {page > 1 ? <Link href={`/tecnico/cotizaciones?iaPage=${page - 1}`} className="rounded font-semibold text-primary focus-visible:ring-2 focus-visible:ring-primary">Anterior</Link> : <span />}

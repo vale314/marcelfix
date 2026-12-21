@@ -79,6 +79,11 @@ export function useEquipmentCatalog({ brandId = "", brandQuery = "", modelQuery 
 }, loaders: EquipmentCatalogLoaders = defaultLoaders): EquipmentCatalog {
   const brands = useCatalogSection("brands", "", brandQuery, enabled, loaders);
   const models = useCatalogSection("models", brandId, modelQuery, enabled, loaders);
-  const refresh = useCallback(() => { brands.refresh(); models.refresh(); }, [brands.refresh, models.refresh]);
+  const refreshBrands = brands.refresh;
+  const refreshModels = models.refresh;
+  const refresh = useCallback(() => {
+    refreshBrands();
+    refreshModels();
+  }, [refreshBrands, refreshModels]);
   return { brands, models, refresh };
 }

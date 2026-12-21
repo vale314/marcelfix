@@ -1,3 +1,7 @@
+import {
+  hasFrozenPrices,
+  type FrozenPrices,
+} from "@/features/quotations/server/commercial-prices";
 import "server-only";
 
 import {
@@ -175,13 +179,10 @@ export function verifyLiveQuotationRequestToken(token: string) {
   return verifyEncryptedToken(token, "request", isLiveQuotationRequestPayload);
 }
 
-export function createLiveQuotationResponseToken(
-  payload: LiveQuotationResponsePayload,
-) {
+type PricedResponse = LiveQuotationResponsePayload & { prices: FrozenPrices };
+export function createLiveQuotationResponseToken(payload: PricedResponse) {
   if (!isLiveQuotationResponsePayload(payload)) {
-    throw new Error(
-      "La respuesta de cotización no contiene información válida.",
-    );
+    throw new Error("La respuesta de cotización no contiene información válida.");
   }
 
   return createEncryptedToken("response", payload);
@@ -229,8 +230,11 @@ export function verifyReceptionRequestToken(token: string) {
 
 export function verifyReceptionTechnicalQuotation(requestToken: string, responseToken: string) {
   const request = verifyReceptionRequestToken(requestToken);
-  const response = verifyEncryptedToken(responseToken, "response", (value): value is LiveQuotationResponsePayload =>
-    isLiveQuotationResponsePayload(value, 0));
+  const response = verifyEncryptedToken(
+    responseToken,
+    "response",
+    (value): value is PricedResponse => isLiveQuotationResponsePayload(value, 0),
+  );
   if (!request || !response || response.requestId !== request.requestId ||
     response.branchId !== request.branchId ||
     response.requestTokenDigest !== getLiveQuotationTokenDigest(requestToken) ||
@@ -250,15 +254,26 @@ type AiReceptionPayload = {
   requestTokenDigest: string;
   quotedAt: string;
   expiresAt: number;
+  prices: FrozenPrices;
   items: AiQuotationItem[];
 };
 
 function isAiReceptionPayload(value: unknown): value is AiReceptionPayload {
-  if (!isRecord(value) || value.version !== 1 || !isUuid(value.requestId) ||
-    !isUuid(value.branchId) || typeof value.requestTokenDigest !== "string" ||
-    !digestPattern.test(value.requestTokenDigest) || !isIsoDate(value.quotedAt) ||
-    !isFutureExpiration(value.expiresAt) || !Array.isArray(value.items) ||
-    value.items.length < 1 || value.items.length > 40) return false;
+  if (
+    !isRecord(value) ||
+    value.version !== 1 ||
+    !isUuid(value.requestId) ||
+    !isUuid(value.branchId) ||
+    typeof value.requestTokenDigest !== "string" ||
+    !digestPattern.test(value.requestTokenDigest) ||
+    !isIsoDate(value.quotedAt) ||
+    !isFutureExpiration(value.expiresAt) ||
+    !Array.isArray(value.items) ||
+    value.items.length < 1 ||
+    value.items.length > 40 ||
+    !hasFrozenPrices(value.prices, value.items, true)
+  )
+    return false;
   return new Set(value.items.map(item => isRecord(item) ? item.repairTypeId : null)).size === value.items.length &&
     value.items.every(item => isRecord(item) && isUuid(item.repairTypeId) &&
       isCurrencyAmount(item.minimumAmount) && isCurrencyAmount(item.maximumAmount) &&
@@ -269,18 +284,34 @@ function isAiReceptionPayload(value: unknown): value is AiReceptionPayload {
 
 // Solo el proveedor del servidor podrá emitir estos importes; nunca se aceptan
 // rangos enviados directamente por el formulario del navegador.
-export function createAiReceptionQuotationToken(requestToken: string, items: AiQuotationItem[]) {
+export function createAiReceptionQuotationToken(
+  requestToken: string,
+  items: AiQuotationItem[],
+  prices: FrozenPrices,
+) {
   const request = verifyReceptionRequestToken(requestToken);
-  if (!request || request.expiresAt > Date.now()) throw new Error("La espera del técnico no ha terminado o la recepción expiró.");
+  if (!request || request.expiresAt > Date.now())
+    throw new Error("La espera del técnico no ha terminado o la recepción expiró.");
   const payload: AiReceptionPayload = {
-    version: 1, requestId: request.requestId, branchId: request.branchId,
+    version: 1,
+    requestId: request.requestId,
+    branchId: request.branchId,
     requestTokenDigest: getLiveQuotationTokenDigest(requestToken),
     quotedAt: new Date().toISOString(),
-    expiresAt: Date.parse(request.createdAt) + receptionDuration, items,
+    expiresAt: Date.parse(request.createdAt) + receptionDuration,
+    items,
+    prices,
   };
-  if (!isAiReceptionPayload(payload) || items.length !== request.repairs.length ||
-    !request.repairs.every(repair => items.some(item => item.repairTypeId === repair.repairTypeId))) {
-    throw new Error("La estimación no contiene rangos válidos para todas las reparaciones.");
+  if (
+    !isAiReceptionPayload(payload) ||
+    items.length !== request.repairs.length ||
+    !request.repairs.every((repair) =>
+      items.some((item) => item.repairTypeId === repair.repairTypeId),
+    )
+  ) {
+    throw new Error(
+      "La estimación no contiene rangos válidos para todas las reparaciones.",
+    );
   }
   return { payload, token: createEncryptedToken("ai-reception", payload) };
 }
@@ -367,7 +398,7 @@ function hasUniqueRepairTypeIds(repairs: LiveQuotationRepair[]) {
 function isLiveQuotationResponsePayload(
   value: unknown,
   minimumExpiration = Date.now(),
-): value is LiveQuotationResponsePayload {
+): value is PricedResponse {
   if (!isRecord(value)) {
     return false;
   }
@@ -387,6 +418,7 @@ function isLiveQuotationResponsePayload(
     items.length <= 40 &&
     items.every(isLiveQuotationResponseItem) &&
     hasUniqueResponseRepairTypeIds(items) &&
+    hasFrozenPrices(value.prices, items, false) &&
     isIsoDate(value.quotedAt) &&
     isFutureExpiration(value.expiresAt, minimumExpiration)
   );

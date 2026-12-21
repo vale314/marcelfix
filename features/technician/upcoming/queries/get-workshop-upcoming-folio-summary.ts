@@ -1,11 +1,8 @@
 import "server-only";
 
 import {
-  getFolioPaymentSummary,
   getFolioRepairPrice,
   type EmployeeFolioRepair,
-  type FolioEstimateRow,
-  type FolioPaymentRow,
   type FolioQuotationRow,
   type RepairState,
 } from "@/features/employee/repairs/lib/folio-summary";
@@ -37,7 +34,6 @@ type UpcomingFolioDatabaseRow = {
   branch: { nombre: string } | null;
   receivedBy: { nombre_completo: string } | null;
   upcomingEntry: Array<{ id: string; enviado_en: string }>;
-  payments: FolioPaymentRow[];
   repairs: Array<{
     id: string;
     subfolio: string;
@@ -49,7 +45,6 @@ type UpcomingFolioDatabaseRow = {
       category: { nombre: string } | null;
     } | null;
     quotation: FolioQuotationRow | null;
-    estimate: FolioEstimateRow | null;
   }>;
 };
 
@@ -59,7 +54,6 @@ const selection = `
   descripcion_problema, estado_global, creado_en, entregado_en,
   branch:sucursales!fk_folios_sucursal (nombre),
   receivedBy:empleados!fk_folios_empleado_recepcion (nombre_completo),
-  payments:pagos!fk_pagos_folio (tipo_pago, monto),
   repairs:reparaciones!fk_reparaciones_folio (
     id, subfolio, descripcion_problema, estado, actualizado_en,
     repairType:tipos_reparacion!fk_reparaciones_tipo (
@@ -69,9 +63,6 @@ const selection = `
     quotation:cotizaciones!fk_cotizaciones_reparacion (
       monto_refacciones, monto_honorarios, estado_cotizacion,
       monto_recotizacion, estado_recotizacion
-    ),
-    estimate:estimaciones_ia!fk_estimaciones_ia_reparacion (
-      monto_minimo, monto_maximo
     )
   )
 `;
@@ -116,7 +107,7 @@ export async function getWorkshopUpcomingFolioSummary(
         problemDescription: repair.descripcion_problema,
         state: repair.estado,
         updatedAt: repair.actualizado_en,
-        price: getFolioRepairPrice(repair.quotation, repair.estimate),
+        price: getFolioRepairPrice(repair.quotation, null),
       }))
       .sort((a, b) => a.subfolio.localeCompare(b.subfolio, "es", { numeric: true }));
 
@@ -147,7 +138,6 @@ export async function getWorkshopUpcomingFolioSummary(
         deliveredBy: null,
         deliveredAt: null,
         repairs,
-        payment: getFolioPaymentSummary(repairs, row.payments ?? []),
         transferId: transfer.id,
         sentAt: transfer.enviado_en,
         problemDescription: row.descripcion_problema,

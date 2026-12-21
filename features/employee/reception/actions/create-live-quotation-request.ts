@@ -66,6 +66,12 @@ export async function createLiveQuotationRequest(
     }
 
     const supabase = createAdminClient();
+    const gate = await supabase.rpc("motor_ganancias_activo_v1", {});
+    if (gate.error || !gate.data)
+      return {
+        status: "error",
+        message: "Las cotizaciones aún no están habilitadas. Consulta al administrador.",
+      };
     const catalogEquipment = await getCatalogEquipment(supabase, parsedInput.equipment.catalogModelId);
     if (catalogEquipment.status === "error") {
       return { status: "error", message: "No fue posible validar el modelo del catálogo. Inténtalo nuevamente." };

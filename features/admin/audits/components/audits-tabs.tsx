@@ -57,6 +57,12 @@ export function AuditsTabs({ filters }: AuditsTabsProps) {
           </Link>
         );
       })}
+      <Link
+        href="/admin/auditorias?tipo=ganancias"
+        className="ml-7 border-b-2 border-transparent px-1 pb-3 pt-1 text-sm font-semibold text-slate-600 hover:text-slate-950"
+      >
+        Ganancias
+      </Link>
     </nav>
   );
 }

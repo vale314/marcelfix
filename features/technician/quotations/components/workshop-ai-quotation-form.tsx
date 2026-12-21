@@ -67,18 +67,28 @@ function WorkshopAiQuotationFormContent({ request }: { request: PendingAiQuotati
     }
   }
 
-  return <WorkshopQuotationEditor
-    request={{
-      requestId: request.folioId, branchName: request.branchName,
-      createdAt: request.createdAt, equipment: request.equipment,
-      repairs: request.repairs.map(repair => ({ ...repair, estimate: {
-        minimumAmount: repair.minimumAmount, maximumAmount: repair.maximumAmount, subfolio: repair.subfolio,
-      } })),
-    }}
-    reference={request.folio}
-    status={status} response={response} errorMessage={errorMessage}
-    pendingConfirmation={pendingConfirmation}
-    onRefresh={needsRefresh ? () => router.refresh() : undefined}
-    successMessage={successMessage} sendResponse={sendResponse}
-  />;
+  return (
+    <WorkshopQuotationEditor
+      request={{
+        requestId: request.folioId,
+        branchName: request.branchName,
+        createdAt: request.createdAt,
+        equipment: request.equipment,
+        repairs: request.repairs.map((repair) => ({
+          ...repair,
+          estimate: {
+            subfolio: repair.subfolio,
+          },
+        })),
+      }}
+      reference={request.folio}
+      status={status}
+      response={response}
+      errorMessage={errorMessage}
+      pendingConfirmation={pendingConfirmation}
+      onRefresh={needsRefresh ? () => router.refresh() : undefined}
+      successMessage={successMessage}
+      sendResponse={sendResponse}
+    />
+  );
 }

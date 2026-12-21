@@ -1,9 +1,10 @@
+import { loadSales } from "@/features/quotations/server/commercial-prices";
 import "server-only";
 
 import { getEmployeeSessionBranch } from "@/features/employee/auth/queries/get-employee-session-branch";
 import {
   getFolioPaymentSummary,
-  getFolioRepairPrice,
+  getCommercialRepairPrice,
   type EmployeeFolioRepair,
   type EmployeeFolioSummary,
   type FolioEstimateRow,
@@ -49,7 +50,10 @@ type FolioSummaryDatabaseRow = {
         nombre: string;
       } | null;
     } | null;
-    quotation: FolioQuotationRow | null;
+    quotation: Pick<
+      FolioQuotationRow,
+      "estado_cotizacion" | "estado_recotizacion"
+    > | null;
     estimate: FolioEstimateRow | null;
   }>;
 };
@@ -106,10 +110,7 @@ const selection = `
       )
     ),
     quotation:cotizaciones!fk_cotizaciones_reparacion (
-      monto_refacciones,
-      monto_honorarios,
       estado_cotizacion,
-      monto_recotizacion,
       estado_recotizacion
     ),
     estimate:estimaciones_ia!fk_estimaciones_ia_reparacion (
@@ -162,6 +163,7 @@ export async function getEmployeeFolioSummary(
       return { status: "not_found" };
     }
 
+    const sales = await loadSales((row.repairs ?? []).map((item) => item.id));
     const repairs: EmployeeFolioRepair[] = (row.repairs ?? [])
       .map((repair) => ({
         id: repair.id,
@@ -171,11 +173,13 @@ export async function getEmployeeFolioSummary(
         problemDescription: repair.descripcion_problema,
         state: repair.estado,
         updatedAt: repair.actualizado_en,
-        price: getFolioRepairPrice(repair.quotation, repair.estimate),
+        price: getCommercialRepairPrice(
+          repair.quotation,
+          repair.estimate,
+          sales.get(repair.id),
+        ),
       }))
-      .sort((a, b) =>
-        a.subfolio.localeCompare(b.subfolio, "es", { numeric: true }),
-      );
+      .sort((a, b) => a.subfolio.localeCompare(b.subfolio, "es", { numeric: true }));
 
     const equipmentName = row.modelo
       .toLowerCase()

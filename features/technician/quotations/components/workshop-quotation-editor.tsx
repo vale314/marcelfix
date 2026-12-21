@@ -9,7 +9,6 @@ import {
   type LiveQuotationResponseItem,
 } from "@/features/quotations/lib/live-quotation-protocol";
 import type { LiveQuotationEquipment } from "@/features/quotations/lib/live-quotation-protocol";
-import { formatQuotationRange } from "@/features/quotations/lib/reception-quotation";
 
 export type QuotationEditorRequest = {
   requestId: string;
@@ -21,7 +20,7 @@ export type QuotationEditorRequest = {
     categoryName: string;
     repairTypeName: string;
     problemDescription: string;
-    estimate?: { minimumAmount: number; maximumAmount: number; subfolio: string };
+    estimate?: { subfolio: string };
   }>;
 };
 
@@ -355,16 +354,12 @@ export function WorkshopQuotationEditor({
                     {repair.repairTypeName}
                   </h2>
 
-                  <p className="mt-1 text-xs text-slate-500">
-                    {repair.categoryName}
-                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{repair.categoryName}</p>
                 </div>
               </div>
 
               <div className="mt-4 rounded-lg bg-slate-50 p-4">
-                <p className="text-xs font-semibold text-slate-500">
-                  Problema reportado
-                </p>
+                <p className="text-xs font-semibold text-slate-500">Problema reportado</p>
 
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700">
                   {repair.problemDescription}
@@ -373,14 +368,13 @@ export function WorkshopQuotationEditor({
 
               {repair.estimate && (
                 <div className="mt-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-                  <p className="font-semibold">{repair.estimate.subfolio} · Cotización por AI</p>
-                  <p className="mt-2 font-semibold">{formatQuotationRange(repair.estimate)}</p>
-                  <p className="mt-2">Si el total de refacción y honorarios queda dentro de este rango, se autoriza automáticamente. Si queda por debajo o por encima, se solicitará la respuesta del cliente.</p>
-                  {repairTotalInCents > 0 && <p className="mt-2 font-medium">{
-                    repairTotalInCents >= Math.round(repair.estimate.minimumAmount * 100) && repairTotalInCents <= Math.round(repair.estimate.maximumAmount * 100)
-                      ? "Con este importe: autorización automática al guardar."
-                      : "Con este importe: quedará esperando al cliente."
-                  }</p>}
+                  <p className="font-semibold">
+                    {repair.estimate.subfolio} · Cotización por AI
+                  </p>
+                  <p className="mt-2">
+                    Registra tus costos reales. Al guardar se indicará si se requiere
+                    autorización del cliente.
+                  </p>
                 </div>
               )}
 

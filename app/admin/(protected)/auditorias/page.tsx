@@ -1,3 +1,4 @@
+import { GainHistory } from "@/features/admin/ganancias/history";
 import type { ReactNode } from "react";
 
 import { AuditsFilters } from "@/features/admin/audits/components/audits-filters";
@@ -21,6 +22,7 @@ type AuditsPageProps = {
 
 export default async function AuditsPage({ searchParams }: AuditsPageProps) {
   const resolvedSearchParams = await searchParams;
+  if (resolvedSearchParams.tipo === "ganancias") return <GainHistory params={resolvedSearchParams} />;
   const filters = resolveAuditsFilters(resolvedSearchParams);
 
   const actorOptionsPromise = getAuditActorOptions();

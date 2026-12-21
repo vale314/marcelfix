@@ -12,8 +12,6 @@ export type PendingAiQuotationRepair = {
   categoryName: string;
   repairTypeName: string;
   problemDescription: string;
-  minimumAmount: number;
-  maximumAmount: number;
   confidence: Confidence;
 };
 
@@ -80,14 +78,10 @@ function parseRepair(value: unknown): PendingAiQuotationRepair | null {
     !nonEmpty(value.categoryName) || !nonEmpty(value.repairTypeName) ||
     !nonEmpty(value.problemDescription) ||
     (value.confidence !== "alta" && value.confidence !== "media" && value.confidence !== "baja")) return null;
-  const minimum = quotationAmountInCents(value.minimumAmount);
-  const maximum = quotationAmountInCents(value.maximumAmount);
-  if (minimum === null || maximum === null || maximum <= 0 || maximum < minimum) return null;
   return {
     repairId: value.repairId, subfolio: value.subfolio,
     repairTypeId: value.repairTypeId, categoryName: value.categoryName,
     repairTypeName: value.repairTypeName, problemDescription: value.problemDescription,
-    minimumAmount: minimum / 100, maximumAmount: maximum / 100,
     confidence: value.confidence,
   };
 }

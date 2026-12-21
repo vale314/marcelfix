@@ -1,0 +1,7 @@
+[build]
+  command = "node scripts/verificar-supabase.mjs && npm run build"
+  publish = ".next"
+
+# Los despliegues desde un ZIP también necesitan el adaptador SSR.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

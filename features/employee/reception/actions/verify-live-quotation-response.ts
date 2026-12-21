@@ -1,7 +1,7 @@
 "use server";
 
 import { getEmployeeSessionBranch } from "@/features/employee/auth/queries/get-employee-session-branch";
-import type { LiveQuotationResponseItem } from "@/features/quotations/lib/live-quotation-protocol";
+import type { CommercialItem } from "@/features/quotations/lib/reception-quotation";
 import {
   getLiveQuotationTokenDigest,
   verifyLiveQuotationRequestToken,
@@ -15,7 +15,7 @@ export type VerifiedLiveQuotationResponse = {
   technicianId: string;
   technicianName: string;
   quotedAt: string;
-  items: LiveQuotationResponseItem[];
+  items: CommercialItem[];
   verificationToken: string;
 };
 
@@ -143,7 +143,10 @@ export async function verifyLiveQuotationResponse(
         technicianId: technician.id,
         technicianName: technician.nombre_completo,
         quotedAt: response.quotedAt,
-        items: response.items,
+        items: response.items.map(({ repairTypeId }) => ({
+          repairTypeId,
+          price: response.prices[repairTypeId].price!,
+        })),
         verificationToken: input.responseToken,
       },
     };

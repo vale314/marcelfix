@@ -1,5 +1,6 @@
 "use server";
 
+import { decryptSensitiveValue } from "@/lib/security/sensitive-data";
 import { revalidatePath } from "next/cache";
 
 import type { EmployeeAuditAction } from "@/features/admin/employees/lib/employee-audit-catalog";
@@ -21,8 +22,7 @@ export type RegisterRepairClientDecisionState = {
 };
 
 type QuotationRevision = {
-  partsCents: number;
-  laborCents: number;
+  priceCents: number;
   quotedAt: string;
   extraCents: number | null;
   extraReason: string | null;
@@ -67,6 +67,7 @@ function isValidTimestamp(value: unknown): value is string {
 function parseRevision(
   raw: string,
   target: RepairDecisionTarget,
+  expected: { branch: string; folioId: string; repairId: string; quotationId: string },
 ): QuotationRevision | null {
   if (!raw || raw.length > 20_000) {
     return null;
@@ -75,29 +76,28 @@ function parseRevision(
   let value: unknown;
 
   try {
-    value = JSON.parse(raw);
+    value = JSON.parse(decryptSensitiveValue(raw) ?? "null");
   } catch {
     return null;
   }
 
-  if (!isRecord(value)) {
+  if (
+    !isRecord(value) ||
+    value.purpose !== "repair-decision-v1" ||
+    value.branch !== expected.branch ||
+    value.folioId !== expected.folioId ||
+    value.repairId !== expected.repairId ||
+    value.quotationId !== expected.quotationId
+  ) {
     return null;
   }
 
-  const {
-    partsCents,
-    laborCents,
-    quotedAt,
-    extraCents,
-    extraReason,
-    extraQuotedAt,
-  } = value;
+  const { priceCents, quotedAt, extraCents, extraReason, extraQuotedAt } = value;
 
   if (
-    !isValidCents(partsCents) ||
-    !isValidCents(laborCents) ||
-    !Number.isSafeInteger(partsCents + laborCents) ||
-    partsCents + laborCents <= 0 ||
+    !isValidCents(priceCents) ||
+    !Number.isSafeInteger(priceCents) ||
+    priceCents <= 0 ||
     !isValidTimestamp(quotedAt)
   ) {
     return null;
@@ -109,8 +109,7 @@ function parseRevision(
     }
 
     return {
-      partsCents,
-      laborCents,
+      priceCents,
       quotedAt,
       extraCents: null,
       extraReason: null,
@@ -120,7 +119,7 @@ function parseRevision(
 
   if (
     !isValidCents(extraCents) ||
-    extraCents <= 0 ||
+    extraCents < 0 ||
     typeof extraReason !== "string" ||
     !extraReason.trim() ||
     !isValidTimestamp(extraQuotedAt)
@@ -131,8 +130,7 @@ function parseRevision(
   // Conservamos las fechas y el motivo tal como llegaron de la base de datos.
   // Convertir las fechas con toISOString() perdería los microsegundos.
   return {
-    partsCents,
-    laborCents,
+    priceCents,
     quotedAt,
     extraCents,
     extraReason,
@@ -239,8 +237,10 @@ function isConfirmedResult(
     value.repairId === repairId &&
     value.target === target &&
     value.response === decision &&
-    value.repairState ===
-      (decision === "autorizada" ? "autorizada" : "rechazada_por_cliente")
+    (decision === "autorizada"
+      ? value.repairState === "autorizada" ||
+        (target === "requote" && value.repairState === "en_reparacion")
+      : value.repairState === "rechazada_por_cliente")
   );
 }
 
@@ -289,7 +289,12 @@ export async function registerRepairClientDecision(
     return failure("La solicitud no es válida. Actualiza la pantalla.", true);
   }
 
-  const revision = parseRevision(readString(formData, "revision"), target);
+  const revision = parseRevision(readString(formData, "revision"), target, {
+    branch: branch.id,
+    folioId,
+    repairId,
+    quotationId,
+  });
 
   if (!revision) {
     return failure(
@@ -389,7 +394,7 @@ export async function registerRepairClientDecision(
     : decision === "rechazada"
       ? "Rechazo del cliente registrado. La reparación queda excluida del total del equipo."
       : target === "requote"
-        ? "Adicional autorizado. El técnico podrá aceptar y continuar la reparación."
+        ? "Adicional autorizado. La reparación vuelve a estar en proceso en el taller."
         : "Autorización del cliente registrada.";
 
   return { status: "success", message, fieldErrors: {}, refreshRequired };

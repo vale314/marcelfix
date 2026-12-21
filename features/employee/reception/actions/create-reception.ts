@@ -530,6 +530,11 @@ async function getExistingReception(
   branchId: string,
   expectedAi: boolean,
   expectedRepairTypeIds: readonly string[],
+  economic: {
+    p_modelo: string;
+    p_items: import("@/types/database.types").Json;
+    p_pago: AdvancePaymentInput;
+  },
 ): Promise<CreatedReceptionResult | null> {
   const { data: folio, error: folioError } = await supabase
     .from("folios")
@@ -549,6 +554,17 @@ async function getExistingReception(
     throw new Error("El identificador ya pertenece a otra sucursal.");
   }
 
+  const check = await supabase.rpc("coincide_recepcion_v1", {
+    p_id: folioId,
+    p_sucursal: branchId,
+    p_ia: expectedAi,
+    ...economic,
+  });
+  if (check.error) throw check.error;
+  if (!check.data)
+    throw new ReceptionValidationError(
+      "Ya existe una recepción con datos diferentes. Consulta el folio guardado.",
+    );
   const { data: repairs, error: repairsError } = await supabase
     .from("reparaciones")
     .select("id, subfolio, tipo_reparacion_id")
@@ -577,10 +593,17 @@ async function getExistingReception(
   const { data: estimates, error: estimatesError } = await supabase
     .from("estimaciones_ia")
     .select("reparacion_id")
-    .in("reparacion_id", repairRows.map(repair => repair.id));
+    .in(
+      "reparacion_id",
+      repairRows.map((repair) => repair.id),
+    );
   if (estimatesError) throw estimatesError;
-  if (expectedAi ? estimates?.length !== repairRows.length : (estimates?.length ?? 0) !== 0) {
-    throw new ReceptionValidationError("Este folio ya fue registrado con un origen de cotización diferente. Consulta la recepción guardada.");
+  if (
+    expectedAi ? estimates?.length !== repairRows.length : (estimates?.length ?? 0) !== 0
+  ) {
+    throw new ReceptionValidationError(
+      "Este folio ya fue registrado con un origen de cotización diferente. Consulta la recepción guardada.",
+    );
   }
 
   const repairTypeIds = [
@@ -610,8 +633,7 @@ async function getExistingReception(
     repairs: repairRows.map((repair) => ({
       repairId: repair.id,
       subfolio: repair.subfolio,
-      repairTypeName:
-        repairTypeNames.get(repair.tipo_reparacion_id) ?? "Reparación",
+      repairTypeName: repairTypeNames.get(repair.tipo_reparacion_id) ?? "Reparación",
     })),
   };
 }
@@ -674,7 +696,11 @@ export async function createReception(
     const quotationTotal = technical
       ? technical.response.items
           .filter((item) => selectedIds.has(item.repairTypeId))
-          .reduce((total, item) => total + Math.round(item.partsAmount * 100) + Math.round(item.laborAmount * 100), 0) / 100
+          .reduce(
+            (total, item) =>
+              total + technical.response.prices[item.repairTypeId].price! * 100,
+            0,
+          ) / 100
       : ai!.estimate.items
           .filter((item) => selectedIds.has(item.repairTypeId))
           .reduce((total, item) => total + Math.round(item.maximumAmount * 100), 0) / 100;
@@ -718,12 +744,43 @@ export async function createReception(
       );
     }
 
+    const repairRows = selectedRepairs.map((repair) => {
+      const quoted = technical?.response.items.find(
+        (item) => item.repairTypeId === repair.repairTypeId,
+      );
+      const estimated = ai?.estimate.items.find(
+        (item) => item.repairTypeId === repair.repairTypeId,
+      );
+      return {
+        snapshot: (technical?.response.prices ?? ai!.estimate.prices)[repair.repairTypeId]
+          .snapshot,
+        price: technical?.response.prices[repair.repairTypeId].price ?? null,
+        repair_type_id: repair.repairTypeId,
+        problem_description: repair.problemDescription,
+        ...(quoted
+          ? { parts_amount: quoted.partsAmount, labor_amount: quoted.laborAmount }
+          : {
+              minimum_amount: estimated!.minimumAmount,
+              maximum_amount: estimated!.maximumAmount,
+              confidence: estimated!.confidence,
+            }),
+      };
+    });
+
+    if (!request.equipment.catalogModelId)
+      throw new ReceptionValidationError("Selecciona el modelo del catálogo.");
+    const economic = {
+      p_modelo: request.equipment.catalogModelId,
+      p_items: repairRows,
+      p_pago: advancePayment,
+    };
     const existingReception = await getExistingReception(
       supabase,
       request.requestId,
       branch.id,
       ai !== null,
       selectedRepairTypeIds,
+      economic,
     );
 
     if (existingReception) {
@@ -807,20 +864,6 @@ export async function createReception(
       });
     }
 
-    const repairRows = selectedRepairs.map((repair) => {
-      const quoted = technical?.response.items.find(item => item.repairTypeId === repair.repairTypeId);
-      const estimated = ai?.estimate.items.find(item => item.repairTypeId === repair.repairTypeId);
-      return {
-        repair_type_id: repair.repairTypeId,
-        problem_description: repair.problemDescription,
-        ...(quoted ? { parts_amount: quoted.partsAmount, labor_amount: quoted.laborAmount } : {
-          minimum_amount: estimated!.minimumAmount,
-          maximum_amount: estimated!.maximumAmount,
-          confidence: estimated!.confidence,
-        }),
-      };
-    });
-
     const sharedArgs = {
       p_folio_id: request.requestId,
       p_sucursal_id: branch.id,
@@ -867,7 +910,14 @@ export async function createReception(
     if (error) {
       // Un error de transporte puede llegar después del commit. Primero se
       // recupera el folio; sus fotografías deben conservarse en ese caso.
-      const persisted = await getExistingReception(supabase, request.requestId, branch.id, ai !== null, selectedRepairTypeIds);
+      const persisted = await getExistingReception(
+        supabase,
+        request.requestId,
+        branch.id,
+        ai !== null,
+        selectedRepairTypeIds,
+        economic,
+      );
       if (persisted) return { status: "success", result: persisted };
       const confirmedRollback = /^(?:P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3}|42[A-Z0-9]{3})$/.test(error.code);
       if (confirmedRollback) {
@@ -907,6 +957,7 @@ export async function createReception(
       branch.id,
       ai !== null,
       selectedRepairTypeIds,
+      economic,
     );
 
     if (!persistedReception) {

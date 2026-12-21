@@ -208,6 +208,8 @@ export type Database = {
             | null
           id: string
           monto_honorarios: number
+          monto_refacciones_adicionales: number | null
+          monto_honorarios_adicionales: number | null
           monto_recotizacion: number | null
           monto_refacciones: number
           motivo_recotizacion: string | null
@@ -226,7 +228,9 @@ export type Database = {
             | null
           id?: string
           monto_honorarios: number
-          monto_recotizacion?: number | null
+          monto_refacciones_adicionales?: number | null
+          monto_honorarios_adicionales?: number | null
+          monto_recotizacion?: never
           monto_refacciones: number
           motivo_recotizacion?: string | null
           recotizacion_respondida_en?: string | null
@@ -244,7 +248,9 @@ export type Database = {
             | null
           id?: string
           monto_honorarios?: number
-          monto_recotizacion?: number | null
+          monto_refacciones_adicionales?: number | null
+          monto_honorarios_adicionales?: number | null
+          monto_recotizacion?: never
           monto_refacciones?: number
           motivo_recotizacion?: string | null
           recotizacion_respondida_en?: string | null
@@ -1437,6 +1443,18 @@ export type Database = {
       }
     }
     Functions: {
+      detalle_ganancia_v1: { Args: {p_reparacion:string}; Returns: Json }
+      emitir_precios_comerciales_v1: { Args: { p_modelo: string; p_ia: boolean; p_trabajos: Json }; Returns: Json }
+      consultar_ventas_v1: { Args: { p_ids: string[] }; Returns: Json }
+      coincide_recepcion_v1: { Args: { p_id:string; p_sucursal:string; p_modelo:string; p_items:Json; p_pago:Json; p_ia:boolean }; Returns:boolean }
+      motor_ganancias_activo_v1: { Args: Record<PropertyKey, never>; Returns: boolean }
+      consultar_configuracion_ganancias_v1: { Args: { p_datos: Json }; Returns: Json }
+      consultar_reglas_ganancias_v1: { Args: { p_datos: Json }; Returns: Json }
+      simular_ganancia_v1: { Args: { p_datos: Json }; Returns: Json }
+      guardar_regla_ganancia_v1: { Args: { p_datos: Json }; Returns: Json }
+      cambiar_estado_regla_ganancia_v1: { Args: { p_datos: Json }; Returns: Json }
+      activar_motor_ganancias_v1: { Args: { p_datos: Json }; Returns: Json }
+      consultar_historial_ganancias_v1: { Args: { p_datos: Json }; Returns: Json }
       actualizar_reparacion_taller_v1: {
         Args: {
           p_datos: Json

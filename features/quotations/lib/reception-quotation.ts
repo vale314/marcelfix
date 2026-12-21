@@ -1,4 +1,4 @@
-import type { LiveQuotationResponseItem } from "@/features/quotations/lib/live-quotation-protocol";
+export type CommercialItem = { repairTypeId: string; price: number };
 
 export type AiQuotationReference = { title: string; url: string };
 
@@ -33,7 +33,7 @@ export type ReceptionQuotation = {
       source: "technician";
       technicianId: string;
       technicianName: string;
-      items: LiveQuotationResponseItem[];
+      items: CommercialItem[];
     }
   | { source: "ai"; items: AiQuotationItem[] }
 );
@@ -59,9 +59,11 @@ export function getSelectedQuotation(
   };
 }
 
-export function getQuotationItemRange(item: LiveQuotationResponseItem | AiQuotationItem): PriceRange {
+export function getQuotationItemRange(
+  item: CommercialItem | AiQuotationItem,
+): PriceRange {
   if ("minimumAmount" in item) return item;
-  const total = (Math.round(item.partsAmount * 100) + Math.round(item.laborAmount * 100)) / 100;
+  const total = item.price;
   return { minimumAmount: total, maximumAmount: total };
 }
 

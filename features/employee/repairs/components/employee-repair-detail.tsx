@@ -154,7 +154,7 @@ function RepairBudget({ data, inWorkshop = false }: { data: EmployeeRepairDetail
   }
 
   if (data.quotationMode === "technician" && quotation) {
-    const baseCents = quotation.partsCents + quotation.laborCents;
+    const baseCents = quotation.priceCents;
     const { extra } = quotation;
 
     const totalLabel =
@@ -168,15 +168,57 @@ function RepairBudget({ data, inWorkshop = false }: { data: EmployeeRepairDetail
         icon={<FileText aria-hidden="true" className="size-5" />}
       >
         <dl>
-          <BudgetAmount label="Refacciones" cents={quotation.partsCents} />
-
-          <BudgetAmount label="Mano de obra" cents={quotation.laborCents} />
-
+          {quotation.internal?.policy && (
+            <div className="mb-3 rounded-lg bg-slate-100 p-3 text-sm">
+              <dt className="font-semibold">Regla aplicada</dt>
+              <dd>{quotation.internal.policy}</dd>
+            </div>
+          )}
+          {quotation.internal && (
+            <>
+              <BudgetAmount label="Refacciones" cents={quotation.internal.partsCents} />
+              <BudgetAmount label="Honorarios" cents={quotation.internal.laborCents} />
+              {quotation.internal.extraPartsCents !== null && (
+                <BudgetAmount
+                  label="Refacciones adicionales"
+                  cents={quotation.internal.extraPartsCents}
+                />
+              )}
+              {quotation.internal.extraLaborCents !== null && (
+                <BudgetAmount
+                  label="Honorarios adicionales"
+                  cents={quotation.internal.extraLaborCents}
+                />
+              )}
+              {!inWorkshop && (
+                <>
+                  <BudgetAmount
+                    label="Ganancia efectiva inicial"
+                    cents={
+                      baseCents -
+                      quotation.internal.partsCents -
+                      quotation.internal.laborCents
+                    }
+                  />
+                  {extra && (
+                    <BudgetAmount
+                      label="Ganancia en la propuesta completa"
+                      cents={
+                        baseCents +
+                        extra.amountCents -
+                        quotation.internal.partsCents -
+                        quotation.internal.laborCents -
+                        quotation.internal.extraCents
+                      }
+                    />
+                  )}
+                </>
+              )}
+            </>
+          )}
+          {!inWorkshop && <BudgetAmount label="Precio inicial" cents={baseCents} />}
           {extra?.state === "autorizada" && (
-            <BudgetAmount
-              label="Adicional autorizado"
-              cents={extra.amountCents}
-            />
+            <BudgetAmount label="Adicional autorizado" cents={extra.amountCents} />
           )}
         </dl>
 
@@ -213,9 +255,7 @@ function RepairBudget({ data, inWorkshop = false }: { data: EmployeeRepairDetail
               : {folioMoney(extra.amountCents)}
             </p>
 
-            <p className="mt-2 whitespace-pre-wrap break-words">
-              {extra.reason}
-            </p>
+            <p className="mt-2 whitespace-pre-wrap break-words">{extra.reason}</p>
 
             {extra.state !== "autorizada" && (
               <p className="mt-2">
@@ -249,15 +289,14 @@ function RepairBudget({ data, inWorkshop = false }: { data: EmployeeRepairDetail
 
         {quotation.respondedAt && (
           <p className="mt-4 text-xs leading-5 text-slate-500">
-            Respuesta a la cotización inicial:{" "}
-            {formatDate(quotation.respondedAt)}.
+            Respuesta a la cotización inicial: {formatDate(quotation.respondedAt)}.
           </p>
         )}
 
         {excluded && (
           <p className="mt-4 text-xs leading-5 text-red-700">
-            Se conserva el importe presentado para consulta. Esta reparación
-            está excluida del total del equipo.
+            Se conserva el importe presentado para consulta. Esta reparación está excluida
+            del total del equipo.
           </p>
         )}
       </DetailSection>

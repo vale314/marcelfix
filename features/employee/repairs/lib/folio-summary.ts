@@ -136,6 +136,30 @@ export function isRejectedRepair(state: RepairState) {
   return state === "rechazada_por_cliente" || state === "rechazada_por_tecnico";
 }
 
+export function getCommercialRepairPrice(
+  quotation: Pick<FolioQuotationRow, "estado_cotizacion" | "estado_recotizacion"> | null,
+  estimate: FolioEstimateRow | null,
+  sale: { inicial: number; adicional: number | null } | undefined,
+): FolioRepairPrice {
+  if (!quotation) return getFolioRepairPrice(null, estimate);
+  if (!sale || (sale.adicional === null) !== (quotation.estado_recotizacion === null)) {
+    // El estado y la venta se leen por separado. Rechazar una mezcla de versiones.
+    throw new Error("Actualiza la reparación para confirmar el precio.");
+  }
+  const extraCents = sale.adicional === null ? null : toCents(sale.adicional);
+  const total = toCents(sale.inicial) +
+    (quotation.estado_recotizacion === "autorizada" ? (extraCents ?? 0) : 0);
+  return {
+    source: "quotation",
+    minimumCents: total,
+    maximumCents: total,
+    quotationState: quotation.estado_cotizacion,
+    extraCents,
+    extraState: quotation.estado_recotizacion,
+  };
+}
+
+// El taller ve el importe que cotizó, sin parámetros ni precios de venta.
 export function getFolioRepairPrice(
   quotation: FolioQuotationRow | null,
   estimate: FolioEstimateRow | null,

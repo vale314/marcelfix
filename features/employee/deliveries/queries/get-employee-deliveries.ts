@@ -1,3 +1,4 @@
+import { loadSales, type Sale } from "@/features/quotations/server/commercial-prices";
 import "server-only";
 
 import { getEmployeeSessionBranch } from "@/features/employee/auth/queries/get-employee-session-branch";
@@ -53,7 +54,7 @@ const detailSelection = `id, folio, sucursal_id, cliente_nombre, cliente_telefon
       nombre, category:categorias_reparacion!fk_tipos_reparacion_categoria(nombre, orden_visual)
     ),
     quotation:cotizaciones!fk_cotizaciones_reparacion (
-      monto_refacciones, monto_honorarios, estado_cotizacion, monto_recotizacion, estado_recotizacion
+      estado_cotizacion, estado_recotizacion
     )
   ),
   payments:pagos!fk_pagos_folio (
@@ -95,16 +96,22 @@ function item(row: DeliveryRow, section: DeliverySection): CustomerDeliveryItem 
     categories: [...categories].sort((a,b) => a[1]-b[1]).map(([name]) => name), date,
     totals: section === "delivery" ? totals(row) : null };
 }
-function repair(row: RepairRow): CustomerDeliveryRepair {
+function repair(row: RepairRow, sale: Sale | undefined): CustomerDeliveryRepair {
   const q = row.quotation;
-  const excluded = row.estado === "rechazada_por_cliente" || row.estado === "rechazada_por_tecnico";
-  const confirmed = q?.estado_cotizacion === "autorizada" &&
-    (q.monto_recotizacion === null || q.estado_recotizacion === "autorizada" || q.estado_recotizacion === "rechazada");
-  return { id: row.id, subfolio: row.subfolio, name: row.repairType?.nombre ?? "Reparación",
-    categoryName: row.repairType?.category?.nombre ?? "Sin categoría", problem: row.descripcion_problema,
-    diagnosis: row.diagnostico, state: row.estado, excluded,
-    priceCents: excluded ? 0 : confirmed && q ? cents(q.monto_refacciones) + cents(q.monto_honorarios)
-      + (q.estado_recotizacion === "autorizada" && q.monto_recotizacion !== null ? cents(q.monto_recotizacion) : 0) : null };
+  const excluded =
+    row.estado === "rechazada_por_cliente" || row.estado === "rechazada_por_tecnico";
+  if (q && !sale) throw new Error("Venta pendiente de verificar.");
+  return {
+    id: row.id,
+    subfolio: row.subfolio,
+    name: row.repairType?.nombre ?? "Reparación",
+    categoryName: row.repairType?.category?.nombre ?? "Sin categoría",
+    problem: row.descripcion_problema,
+    diagnosis: row.diagnostico,
+    state: row.estado,
+    excluded,
+    priceCents: excluded ? 0 : sale?.final != null ? cents(sale.final) : null,
+  };
 }
 function searchFilter(search: string) {
   if (!search) return null;
@@ -235,20 +242,45 @@ export async function getEmployeeDeliveryDetail(
       }
     }
     if (!row) return { status: "not_found" };
+    const sales = await loadSales((row.repairs ?? []).map((r) => r.id));
     const summary = item(row, section);
-    return { status: "success", data: {
-      ...summary, section, branchName: branch.name, description: row.descripcion_problema,
-      color: row.color, capacity: row.capacidad, imeiLastFour: row.imei?.trim().slice(-4) || null,
-      transferId: section === "receipt" ? row.traslado_regreso_id ?? null : null,
-      branchReceivedAt, branchReceivedBy,
-      revision: summary.totals ? { updatedAt: row.actualizado_en, totalCents: summary.totals.totalCents,
-        paidCents: summary.totals.paidCents, balanceCents: summary.totals.balanceCents } : null,
-      deliveredAt: row.entregado_en, deliveredBy: row.deliveredBy?.nombre_completo ?? null,
-      deliveryNotes: row.observaciones_entrega,
-      repairs: (row.repairs ?? []).map(repair).sort((a,b) => a.subfolio.localeCompare(b.subfolio, "es", { numeric: true })),
-      payments: (row.payments ?? []).map(p => ({ id: p.id, type: p.tipo_pago, cents: cents(p.monto),
-        method: p.metodo_pago, employee: p.employee?.nombre_completo ?? null, date: p.creado_en })),
-    } };
+    return {
+      status: "success",
+      data: {
+        ...summary,
+        section,
+        branchName: branch.name,
+        description: row.descripcion_problema,
+        color: row.color,
+        capacity: row.capacidad,
+        imeiLastFour: row.imei?.trim().slice(-4) || null,
+        transferId: section === "receipt" ? (row.traslado_regreso_id ?? null) : null,
+        branchReceivedAt,
+        branchReceivedBy,
+        revision: summary.totals
+          ? {
+              updatedAt: row.actualizado_en,
+              totalCents: summary.totals.totalCents,
+              paidCents: summary.totals.paidCents,
+              balanceCents: summary.totals.balanceCents,
+            }
+          : null,
+        deliveredAt: row.entregado_en,
+        deliveredBy: row.deliveredBy?.nombre_completo ?? null,
+        deliveryNotes: row.observaciones_entrega,
+        repairs: (row.repairs ?? [])
+          .map((r) => repair(r, sales.get(r.id)))
+          .sort((a, b) => a.subfolio.localeCompare(b.subfolio, "es", { numeric: true })),
+        payments: (row.payments ?? []).map((p) => ({
+          id: p.id,
+          type: p.tipo_pago,
+          cents: cents(p.monto),
+          method: p.metodo_pago,
+          employee: p.employee?.nombre_completo ?? null,
+          date: p.creado_en,
+        })),
+      },
+    };
   } catch {
     console.error("No fue posible consultar el detalle de entrega o recepción.");
     return { status: "error", message: "No fue posible consultar el equipo. Inténtalo nuevamente." };

@@ -16,8 +16,15 @@ export type RepairDetailExtraQuotation = Readonly<{
 
 export type RepairDetailQuotation = Readonly<{
   id: string;
-  partsCents: number;
-  laborCents: number;
+  priceCents: number;
+  internal?: {
+    policy?: string;
+    partsCents: number;
+    laborCents: number;
+    extraCents: number;
+    extraPartsCents: number | null;
+    extraLaborCents: number | null;
+  };
   state: QuotationState;
   quotedBy: string | null;
   quotedAt: string;
@@ -39,6 +46,8 @@ export type RepairDetailPhoto = Readonly<{
 }>;
 
 export type EmployeeRepairDetail = Readonly<{
+  revisionToken?: string | null;
+  balanceIfAcceptedCents?: number | null;
   folioId: string;
   folio: string;
   branchName: string;

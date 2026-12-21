@@ -1,10 +1,15 @@
+import { loadSales } from "@/features/quotations/server/commercial-prices";
 import "server-only";
+import { encryptSensitiveValue } from "@/lib/security/sensitive-data";
 
 import { getEmployeeSessionBranch } from "@/features/employee/auth/queries/get-employee-session-branch";
 import { getFolioQuotationMode } from "@/features/employee/repairs/lib/folio-quotation-presentation";
 import {
-  getFolioRepairPrice,
+  getCommercialRepairPrice,
   type EmployeeFolioRepair,
+  type FolioPaymentRow,
+  isRejectedRepair,
+  getFolioPaymentSummary,
   type FolioEstimateRow,
   type FolioQuotationRow,
   type RepairState,
@@ -15,7 +20,10 @@ import type {
 } from "@/features/employee/repairs/lib/repair-detail";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-type QuotationDatabaseRow = FolioQuotationRow & {
+type QuotationDatabaseRow = Pick<
+  FolioQuotationRow,
+  "estado_cotizacion" | "estado_recotizacion"
+> & {
   id: string;
   creado_en: string;
   respondido_en: string | null;
@@ -65,6 +73,7 @@ type FolioDatabaseRow = {
   modelo: string;
   color: string | null;
   imei: string | null;
+  payments: FolioPaymentRow[];
   repairs: RepairDatabaseRow[];
 };
 
@@ -80,6 +89,7 @@ const photoUrlLifetimeSeconds = 60 * 60;
 
 const selection = `
   id, folio, cliente_nombre, cliente_telefono, marca, modelo, color, imei,
+  payments:pagos!fk_pagos_folio (tipo_pago, monto),
   repairs:reparaciones!fk_reparaciones_folio (
     id, folio_id, subfolio, origen, descripcion_problema, diagnostico,
     estado, creado_en, actualizado_en,
@@ -88,9 +98,9 @@ const selection = `
       category:categorias_reparacion!fk_tipos_reparacion_categoria (nombre)
     ),
     quotation:cotizaciones!fk_cotizaciones_reparacion (
-      id, monto_refacciones, monto_honorarios, estado_cotizacion,
+      id, estado_cotizacion,
       creado_en, respondido_en,
-      monto_recotizacion, motivo_recotizacion, estado_recotizacion,
+      motivo_recotizacion, estado_recotizacion,
       recotizado_en, recotizacion_respondida_en,
       quotedBy:tecnicos!fk_cotizaciones_tecnico (nombre_completo),
       extraQuotedBy:tecnicos!fk_cotizaciones_tecnico_recotizacion (
@@ -124,8 +134,9 @@ function toCents(value: number | string) {
 
 function mapExtraQuotation(
   quotation: QuotationDatabaseRow,
+  additional: number | null,
 ): RepairDetailExtraQuotation | null {
-  if (quotation.monto_recotizacion === null) {
+  if (additional === null) {
     return null;
   }
 
@@ -138,7 +149,7 @@ function mapExtraQuotation(
   }
 
   return {
-    amountCents: toCents(quotation.monto_recotizacion),
+    amountCents: toCents(additional),
     reason: quotation.motivo_recotizacion,
     state: quotation.estado_recotizacion,
     quotedBy: quotation.extraQuotedBy?.nombre_completo ?? null,
@@ -183,8 +194,7 @@ export async function getEmployeeRepairDetail(
 
       return {
         status: "error",
-        message:
-          "No fue posible consultar la reparación. Inténtalo nuevamente.",
+        message: "No fue posible consultar la reparación. Inténtalo nuevamente.",
       };
     }
 
@@ -196,6 +206,7 @@ export async function getEmployeeRepairDetail(
       (repair) => repair.folio_id === folio.id,
     );
 
+    const sales = await loadSales(repairRows.map((item) => item.id));
     const selectedRepair = repairRows.find((repair) => repair.id === repairId);
 
     if (!selectedRepair) {
@@ -210,25 +221,64 @@ export async function getEmployeeRepairDetail(
       problemDescription: repair.descripcion_problema,
       state: repair.estado,
       updatedAt: repair.actualizado_en,
-      price: getFolioRepairPrice(repair.quotation, repair.estimate),
+      price: getCommercialRepairPrice(
+        repair.quotation,
+        repair.estimate,
+        sales.get(repair.id),
+      ),
     }));
 
     const quotation = selectedRepair.quotation;
     const estimate = selectedRepair.estimate;
-    const price = getFolioRepairPrice(quotation, estimate);
+    const sale = sales.get(selectedRepair.id);
+    const price = getCommercialRepairPrice(quotation, estimate, sale);
 
     const quotationData = quotation
       ? {
           id: quotation.id,
-          partsCents: toCents(quotation.monto_refacciones),
-          laborCents: toCents(quotation.monto_honorarios),
+          priceCents: toCents(sale!.inicial),
           state: quotation.estado_cotizacion,
           quotedBy: quotation.quotedBy?.nombre_completo ?? null,
           quotedAt: quotation.creado_en,
           respondedAt: quotation.respondido_en,
-          extra: mapExtraQuotation(quotation),
+          extra: mapExtraQuotation(quotation, sale!.adicional),
         }
       : null;
+
+    // La sucursal confirma la misma versión que vio. Solo se incluyen valores de venta.
+    const pending = selectedRepair.estado === "esperando_cliente" && quotationData;
+    const revisionToken = pending
+      ? encryptSensitiveValue(
+          JSON.stringify({
+            purpose: "repair-decision-v1",
+            branch: branch.id,
+            folioId,
+            repairId,
+            quotationId: pending.id,
+            priceCents: pending.priceCents,
+            quotedAt: pending.quotedAt,
+            extraCents: pending.extra?.amountCents ?? null,
+            extraReason: pending.extra?.reason ?? null,
+            extraQuotedAt: pending.extra?.quotedAt ?? null,
+          }),
+        )
+      : null;
+    const others = repairs.filter((r) => r.id !== repairId && !isRejectedRepair(r.state));
+    const otherPricesKnown = others.every(
+      (r) =>
+        r.price.quotationState === "autorizada" &&
+        r.price.extraState !== "pendiente" &&
+        r.price.extraState !== "rechazada" &&
+        r.price.maximumCents !== null,
+    );
+    const otherTotals = getFolioPaymentSummary(others, folio.payments ?? []);
+    const balanceIfAcceptedCents =
+      pending && otherPricesKnown
+        ? pending.priceCents +
+          (pending.extra?.amountCents ?? 0) +
+          otherTotals.maximumCents -
+          otherTotals.paidCents
+        : null;
 
     const estimateData = estimate
       ? {
@@ -294,6 +344,8 @@ export async function getEmployeeRepairDetail(
     return {
       status: "success",
       data: {
+        revisionToken,
+        balanceIfAcceptedCents,
         folioId: folio.id,
         folio: folio.folio,
         branchName: branch.name,
@@ -306,8 +358,7 @@ export async function getEmployeeRepairDetail(
         repair: {
           id: selectedRepair.id,
           subfolio: selectedRepair.subfolio,
-          categoryName:
-            selectedRepair.repairType?.category?.nombre ?? "Sin categoría",
+          categoryName: selectedRepair.repairType?.category?.nombre ?? "Sin categoría",
           repairTypeName: selectedRepair.repairType?.nombre ?? "Reparación",
           problemDescription: selectedRepair.descripcion_problema,
           state: selectedRepair.estado,

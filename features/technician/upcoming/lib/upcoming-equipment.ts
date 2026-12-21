@@ -3,7 +3,7 @@ import type { WorkshopReceivingFilters } from "@/features/technician/receiving/l
 
 export type WorkshopUpcomingFolioTab = "resumen" | "equipo" | "estado-fisico";
 
-export type WorkshopUpcomingFolioSummary = EmployeeFolioSummary & {
+export type WorkshopUpcomingFolioSummary = Omit<EmployeeFolioSummary, "payment"> & {
   state: "en_transito";
   transferId: string;
   sentAt: string;

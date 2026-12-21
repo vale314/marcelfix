@@ -7,7 +7,6 @@ import { getFolioQuotationMode } from "@/features/employee/repairs/lib/folio-quo
 import {
   getFolioRepairPrice,
   type EmployeeFolioRepair,
-  type FolioEstimateRow,
   type FolioQuotationRow,
   type RepairState,
 } from "@/features/employee/repairs/lib/folio-summary";
@@ -17,6 +16,8 @@ import type {
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type QuotationDatabaseRow = FolioQuotationRow & {
+  monto_refacciones_adicionales: number | null;
+  monto_honorarios_adicionales: number | null;
   id: string;
   creado_en: string;
   respondido_en: string | null;
@@ -42,12 +43,6 @@ type RepairDatabaseRow = {
     category: { nombre: string } | null;
   } | null;
   quotation: QuotationDatabaseRow | null;
-  estimate:
-  | (FolioEstimateRow & {
-    nivel_confianza: string;
-    creado_en: string;
-  })
-  | null;
   photos: Array<{
     id: string;
     folio_id: string | null;
@@ -99,15 +94,12 @@ const selection = `
     quotation:cotizaciones!fk_cotizaciones_reparacion (
       id, monto_refacciones, monto_honorarios, estado_cotizacion,
       creado_en, respondido_en,
-      monto_recotizacion, motivo_recotizacion, estado_recotizacion,
+      monto_refacciones_adicionales, monto_honorarios_adicionales, monto_recotizacion, motivo_recotizacion, estado_recotizacion,
       recotizado_en, recotizacion_respondida_en,
       quotedBy:tecnicos!fk_cotizaciones_tecnico (nombre_completo),
       extraQuotedBy:tecnicos!fk_cotizaciones_tecnico_recotizacion (
         nombre_completo
       )
-    ),
-    estimate:estimaciones_ia!fk_estimaciones_ia_reparacion (
-      monto_minimo, monto_maximo, nivel_confianza, creado_en
     ),
     photos:fotografias!fk_fotografias_reparacion (
       id, folio_id, reparacion_id, ruta_storage, orden
@@ -249,33 +241,37 @@ export async function getWorkshopRepairDetail(
       problemDescription: repair.descripcion_problema,
       state: repair.estado,
       updatedAt: repair.actualizado_en,
-      price: getFolioRepairPrice(repair.quotation, repair.estimate),
+      price: getFolioRepairPrice(repair.quotation, null),
     }));
 
     const quotation = selectedRepair.quotation;
-    const estimate = selectedRepair.estimate;
-    const price = getFolioRepairPrice(quotation, estimate);
+
+    const price = getFolioRepairPrice(quotation, null);
 
     const quotationData = quotation
       ? {
-        id: quotation.id,
-        partsCents: toCents(quotation.monto_refacciones),
-        laborCents: toCents(quotation.monto_honorarios),
-        state: quotation.estado_cotizacion,
-        quotedBy: quotation.quotedBy?.nombre_completo ?? null,
-        quotedAt: quotation.creado_en,
-        respondedAt: quotation.respondido_en,
-        extra: mapExtraQuotation(quotation),
-      }
-      : null;
-
-    const estimateData = estimate
-      ? {
-        minimumCents: toCents(estimate.monto_minimo),
-        maximumCents: toCents(estimate.monto_maximo),
-        confidence: estimate.nivel_confianza,
-        createdAt: estimate.creado_en,
-      }
+          id: quotation.id,
+          priceCents:
+            toCents(quotation.monto_refacciones) + toCents(quotation.monto_honorarios),
+          internal: {
+            partsCents: toCents(quotation.monto_refacciones),
+            laborCents: toCents(quotation.monto_honorarios),
+            extraCents: toCents(quotation.monto_recotizacion ?? 0),
+            extraPartsCents:
+              quotation.monto_refacciones_adicionales == null
+                ? null
+                : toCents(quotation.monto_refacciones_adicionales),
+            extraLaborCents:
+              quotation.monto_honorarios_adicionales == null
+                ? null
+                : toCents(quotation.monto_honorarios_adicionales),
+          },
+          state: quotation.estado_cotizacion,
+          quotedBy: quotation.quotedBy?.nombre_completo ?? null,
+          quotedAt: quotation.creado_en,
+          respondedAt: quotation.respondido_en,
+          extra: mapExtraQuotation(quotation),
+        }
       : null;
 
     const photographs = [...(selectedRepair.photos ?? [])]
@@ -347,8 +343,7 @@ export async function getWorkshopRepairDetail(
         repair: {
           id: selectedRepair.id,
           subfolio: selectedRepair.subfolio,
-          categoryName:
-            selectedRepair.repairType?.category?.nombre ?? "Sin categoría",
+          categoryName: selectedRepair.repairType?.category?.nombre ?? "Sin categoría",
           repairTypeName: selectedRepair.repairType?.nombre ?? "Reparación",
           problemDescription: selectedRepair.descripcion_problema,
           state: selectedRepair.estado,
@@ -359,7 +354,7 @@ export async function getWorkshopRepairDetail(
           createdAt: selectedRepair.creado_en,
         },
         quotation: quotationData,
-        estimate: estimateData,
+        estimate: null,
         photos,
         deletablePhotoIds: validPhotos.map((photo) => photo.id),
         technician: getRelatedTechnician(selectedRepair, folio.audits ?? []),
