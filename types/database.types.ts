@@ -1460,6 +1460,19 @@ export type Database = {
         Args: { p_folio_ids: string[]; p_nip_hash: string }
         Returns: Json
       }
+      consultar_pendientes_cotizacion_ia_v1: {
+        Args: { p_desde?: number; p_folio_id?: string; p_limite?: number }
+        Returns: Json
+      }
+      cotizar_recepcion_ia_v1: {
+        Args: {
+          p_folio_id: string
+          p_nip_hash: string
+          p_reparaciones: Json
+          p_revision: string
+        }
+        Returns: Json
+      }
       crear_equipo_catalogo_admin_v1: {
         Args: {
           p_admin_id: string
@@ -1475,6 +1488,22 @@ export type Database = {
           p_marca_nombre?: string
           p_modelo_nombre: string
           p_nip_hash: string
+          p_sucursal_id: string
+        }
+        Returns: Json
+      }
+      crear_recepcion_ia_v1: {
+        Args: {
+          p_anticipo: Json
+          p_cliente: Json
+          p_empleado_id: string
+          p_equipo: Json
+          p_estado_fisico: Json
+          p_estimado_en: string
+          p_folio_id: string
+          p_fotografias: Json
+          p_reparaciones: Json
+          p_seguridad: Json
           p_sucursal_id: string
         }
         Returns: Json

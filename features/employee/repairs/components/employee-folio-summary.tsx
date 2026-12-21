@@ -42,11 +42,14 @@ import {
 } from "@/features/employee/repairs/lib/folio-summary";
 
 import { GLOBAL_FOLIO_STATES } from "@/features/employee/repairs/lib/repair-list";
+import { getEmployeeFolioTicket } from "@/features/printing/actions/get-folio-ticket";
+import type { FolioTicketResult } from "@/features/printing/lib/folio-ticket";
 
 type EmployeeFolioSummaryProps = {
   data: EmployeeFolioSummary;
   navigation?: { listHref: string; listLabel: string; folioHref: string };
   revealSecurityFieldAction?: (folioId: string, field: FolioSecurityField) => Promise<RevealFolioSecurityResult>;
+  loadTicketAction?: (folioId: string) => Promise<FolioTicketResult>;
 
   activeTab?:
     | "resumen"
@@ -122,6 +125,7 @@ export function EmployeeFolioSummaryView({
   security = null,
   navigation,
   revealSecurityFieldAction,
+  loadTicketAction = getEmployeeFolioTicket,
 }: EmployeeFolioSummaryProps) {
   const [printing, setPrinting] = useState<ReceptionPrintDocument | null>(null);
 
@@ -185,14 +189,19 @@ export function EmployeeFolioSummaryView({
     setPrinting(kind);
 
     try {
-      await openReceptionPdf(kind, {
+      const basicData = {
         branchName: data.branchName,
         folio: data.folio,
         repairs: data.repairs.map((repair) => ({
           subfolio: repair.subfolio,
           repairTypeName: repair.repairTypeName,
         })),
-      });
+      };
+      await openReceptionPdf(kind, kind === "ticket" ? async () => {
+        const ticket = await loadTicketAction(data.id);
+        if (ticket.status === "error") throw new Error(ticket.message);
+        return { ...basicData, ticket: ticket.data };
+      } : basicData);
     } catch (error) {
       setPrintError(
         error instanceof Error

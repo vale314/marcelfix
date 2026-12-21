@@ -18,7 +18,9 @@ import {
   type LiveQuotationResponsePayload,
 } from "@/features/quotations/lib/live-quotation-protocol";
 
-type LiveQuotationTokenKind = "request" | "response" | "closure";
+import { isAiQuotationReference, type AiQuotationItem } from "@/features/quotations/lib/reception-quotation";
+
+type LiveQuotationTokenKind = "request" | "response" | "closure" | "ai-reception";
 
 const tokenVersion = "q1";
 const initializationVectorLength = 12;
@@ -211,8 +213,94 @@ export function getLiveQuotationTokenDigest(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
+// El plazo para completar la recepción es independiente de la espera en vivo.
+// Se cuenta desde la solicitud original: repetir una validación no lo renueva.
+const receptionDuration = 2 * 60 * 60 * 1_000;
+
+export function verifyReceptionRequestToken(token: string) {
+  const request = verifyEncryptedToken(token, "request", (value): value is LiveQuotationRequestPayload =>
+    isLiveQuotationRequestPayload(value, 0));
+  if (!request) return null;
+  const createdAt = Date.parse(request.createdAt);
+  if (createdAt > Date.now() || request.expiresAt <= createdAt ||
+    createdAt + receptionDuration <= Date.now()) return null;
+  return request;
+}
+
+export function verifyReceptionTechnicalQuotation(requestToken: string, responseToken: string) {
+  const request = verifyReceptionRequestToken(requestToken);
+  const response = verifyEncryptedToken(responseToken, "response", (value): value is LiveQuotationResponsePayload =>
+    isLiveQuotationResponsePayload(value, 0));
+  if (!request || !response || response.requestId !== request.requestId ||
+    response.branchId !== request.branchId ||
+    response.requestTokenDigest !== getLiveQuotationTokenDigest(requestToken) ||
+    response.expiresAt !== request.expiresAt ||
+    Date.parse(response.quotedAt) < Date.parse(request.createdAt) ||
+    Date.parse(response.quotedAt) >= request.expiresAt ||
+    Date.parse(response.quotedAt) > Date.now() ||
+    response.items.length !== request.repairs.length ||
+    !request.repairs.every(repair => response.items.some(item => item.repairTypeId === repair.repairTypeId))) return null;
+  return { request, response };
+}
+
+type AiReceptionPayload = {
+  version: 1;
+  requestId: string;
+  branchId: string;
+  requestTokenDigest: string;
+  quotedAt: string;
+  expiresAt: number;
+  items: AiQuotationItem[];
+};
+
+function isAiReceptionPayload(value: unknown): value is AiReceptionPayload {
+  if (!isRecord(value) || value.version !== 1 || !isUuid(value.requestId) ||
+    !isUuid(value.branchId) || typeof value.requestTokenDigest !== "string" ||
+    !digestPattern.test(value.requestTokenDigest) || !isIsoDate(value.quotedAt) ||
+    !isFutureExpiration(value.expiresAt) || !Array.isArray(value.items) ||
+    value.items.length < 1 || value.items.length > 40) return false;
+  return new Set(value.items.map(item => isRecord(item) ? item.repairTypeId : null)).size === value.items.length &&
+    value.items.every(item => isRecord(item) && isUuid(item.repairTypeId) &&
+      isCurrencyAmount(item.minimumAmount) && isCurrencyAmount(item.maximumAmount) &&
+      item.maximumAmount > 0 && item.maximumAmount >= item.minimumAmount &&
+      (item.confidence === "alta" || item.confidence === "media" || item.confidence === "baja") &&
+      (item.references === undefined || (Array.isArray(item.references) && item.references.length <= 3 && item.references.every(isAiQuotationReference))));
+}
+
+// Solo el proveedor del servidor podrá emitir estos importes; nunca se aceptan
+// rangos enviados directamente por el formulario del navegador.
+export function createAiReceptionQuotationToken(requestToken: string, items: AiQuotationItem[]) {
+  const request = verifyReceptionRequestToken(requestToken);
+  if (!request || request.expiresAt > Date.now()) throw new Error("La espera del técnico no ha terminado o la recepción expiró.");
+  const payload: AiReceptionPayload = {
+    version: 1, requestId: request.requestId, branchId: request.branchId,
+    requestTokenDigest: getLiveQuotationTokenDigest(requestToken),
+    quotedAt: new Date().toISOString(),
+    expiresAt: Date.parse(request.createdAt) + receptionDuration, items,
+  };
+  if (!isAiReceptionPayload(payload) || items.length !== request.repairs.length ||
+    !request.repairs.every(repair => items.some(item => item.repairTypeId === repair.repairTypeId))) {
+    throw new Error("La estimación no contiene rangos válidos para todas las reparaciones.");
+  }
+  return { payload, token: createEncryptedToken("ai-reception", payload) };
+}
+
+export function verifyAiReceptionQuotationToken(token: string, requestToken: string) {
+  const request = verifyReceptionRequestToken(requestToken);
+  const estimate = verifyEncryptedToken(token, "ai-reception", isAiReceptionPayload);
+  if (!request || !estimate || estimate.requestId !== request.requestId ||
+    estimate.branchId !== request.branchId ||
+    estimate.requestTokenDigest !== getLiveQuotationTokenDigest(requestToken) ||
+    estimate.expiresAt !== Date.parse(request.createdAt) + receptionDuration ||
+    Date.parse(estimate.quotedAt) < request.expiresAt || Date.parse(estimate.quotedAt) > Date.now() ||
+    estimate.items.length !== request.repairs.length ||
+    !request.repairs.every(repair => estimate.items.some(item => item.repairTypeId === repair.repairTypeId))) return null;
+  return { request, estimate };
+}
+
 function isLiveQuotationRequestPayload(
   value: unknown,
+  minimumExpiration = Date.now(),
 ): value is LiveQuotationRequestPayload {
   if (!isRecord(value)) {
     return false;
@@ -232,7 +320,7 @@ function isLiveQuotationRequestPayload(
     repairs.every(isLiveQuotationRepair) &&
     hasUniqueRepairTypeIds(repairs) &&
     isIsoDate(value.createdAt) &&
-    isFutureExpiration(value.expiresAt)
+    isFutureExpiration(value.expiresAt, minimumExpiration)
   );
 }
 
@@ -278,6 +366,7 @@ function hasUniqueRepairTypeIds(repairs: LiveQuotationRepair[]) {
 
 function isLiveQuotationResponsePayload(
   value: unknown,
+  minimumExpiration = Date.now(),
 ): value is LiveQuotationResponsePayload {
   if (!isRecord(value)) {
     return false;
@@ -299,7 +388,7 @@ function isLiveQuotationResponsePayload(
     items.every(isLiveQuotationResponseItem) &&
     hasUniqueResponseRepairTypeIds(items) &&
     isIsoDate(value.quotedAt) &&
-    isFutureExpiration(value.expiresAt)
+    isFutureExpiration(value.expiresAt, minimumExpiration)
   );
 }
 
@@ -377,9 +466,9 @@ function isIsoDate(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
-function isFutureExpiration(value: unknown): value is number {
+function isFutureExpiration(value: unknown, minimum = Date.now()): value is number {
   return (
-    typeof value === "number" && Number.isInteger(value) && value > Date.now()
+    typeof value === "number" && Number.isInteger(value) && value > minimum
   );
 }
 

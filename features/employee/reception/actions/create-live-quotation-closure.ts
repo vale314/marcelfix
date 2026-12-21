@@ -11,7 +11,8 @@ import {
   createLiveQuotationClosureToken,
   getLiveQuotationTokenDigest,
   verifyLiveQuotationRequestToken,
-  verifyLiveQuotationResponseToken,
+  verifyReceptionRequestToken,
+  verifyReceptionTechnicalQuotation,
 } from "@/lib/security/live-quotation-token";
 
 type CreateLiveQuotationClosureInput = {
@@ -57,7 +58,9 @@ export async function createLiveQuotationClosure(
       };
     }
 
-    const request = verifyLiveQuotationRequestToken(input.requestToken);
+    const request = input.reason === "cancelled"
+      ? verifyLiveQuotationRequestToken(input.requestToken)
+      : verifyReceptionRequestToken(input.requestToken);
 
     if (!request || request.branchId !== branch.id) {
       return {
@@ -74,20 +77,9 @@ export async function createLiveQuotationClosure(
         };
       }
 
-      const response = verifyLiveQuotationResponseToken(input.responseToken);
-
-      if (
-        !response ||
-        response.requestId !== request.requestId ||
-        response.branchId !== request.branchId ||
-        response.requestTokenDigest !==
-          getLiveQuotationTokenDigest(input.requestToken)
-      ) {
-        return {
-          status: "error",
-          message:
-            "La respuesta del técnico no corresponde con esta solicitud.",
-        };
+      const quotation = verifyReceptionTechnicalQuotation(input.requestToken, input.responseToken);
+      if (!quotation) {
+        return { status: "error", message: "La cotización no corresponde con esta solicitud o la recepción expiró." };
       }
     }
 

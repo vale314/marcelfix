@@ -4,7 +4,7 @@ import {
   ArrowLeft,
   Barcode,
   CircleCheckBig,
-  FileJson,
+  FileText,
   LoaderCircle,
   Plus,
   Printer,
@@ -22,6 +22,9 @@ import {
   type ReceptionPrintDocument,
 } from "@/features/employee/reception/lib/reception-printing";
 
+import type { ReceptionQuotation } from "@/features/quotations/lib/reception-quotation";
+import { getEmployeeFolioTicket } from "@/features/printing/actions/get-folio-ticket";
+
 export type CreatedReceptionResult = {
   folioId: string;
   folio: string;
@@ -35,6 +38,8 @@ export type CreatedReceptionResult = {
 type ReceptionSuccessProps = {
   branchName: string;
   result: CreatedReceptionResult;
+  quotation?: ReceptionQuotation;
+  advanceAmount?: number;
   onStartNewReception: () => void;
 };
 
@@ -114,20 +119,22 @@ function ReceptionSuccessContent({
     setPrintError(null);
 
     try {
-      await openReceptionPdf(kind, {
+      const basicData = {
         branchName,
         folio: result.folio,
         repairs: result.repairs,
-      });
+      };
+      await openReceptionPdf(kind, kind === "ticket" ? async () => {
+        const ticket = await getEmployeeFolioTicket(result.folioId);
+        if (ticket.status === "error") throw new Error(ticket.message);
+        return { ...basicData, ticket: ticket.data };
+      } : basicData);
     } catch (error) {
       console.error("Error al generar PDF de recepción:", error);
 
-      const popupMessage =
-        "Permite las ventanas emergentes de este sitio para abrir el PDF.";
-
       setPrintError(
-        error instanceof Error && error.message === popupMessage
-          ? popupMessage
+        error instanceof Error
+          ? error.message
           : "No fue posible generar el PDF. Inténtalo nuevamente.",
       );
     } finally {
@@ -325,7 +332,7 @@ function ReceptionSuccessContent({
         <article className="mt-4 rounded-xl border border-blue-200 bg-blue-50/50 p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <FileJson
+              <FileText
                 aria-hidden="true"
                 className="mt-0.5 size-5 shrink-0 text-blue-600"
                 strokeWidth={1.8}
@@ -333,11 +340,11 @@ function ReceptionSuccessContent({
 
               <div>
                 <h3 className="text-sm font-semibold text-slate-950">
-                  Ticket de servicio
+                  Ticket interno del equipo
                 </h3>
 
                 <p className="mt-1 text-sm text-slate-500">
-                  Documento provisional de esta recepción.
+                  Identificación para la caja, con datos del equipo y ambos códigos.
                 </p>
               </div>
             </div>

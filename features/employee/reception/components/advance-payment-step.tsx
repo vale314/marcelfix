@@ -8,6 +8,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { formatQuotationRange, getRemainingQuotationRange, type PriceRange } from "@/features/quotations/lib/reception-quotation";
+
 export type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 
 export type AdvancePaymentInformation = {
@@ -18,6 +20,7 @@ export type AdvancePaymentInformation = {
 
 type AdvancePaymentStepProps = {
   quotationTotal: number;
+  estimatedRange?: PriceRange;
   value: AdvancePaymentInformation;
   onChange: (value: AdvancePaymentInformation) => void;
 };
@@ -39,6 +42,7 @@ const paymentMethods: Array<{
 
 export function AdvancePaymentStep({
   quotationTotal,
+  estimatedRange,
   value,
   onChange,
 }: AdvancePaymentStepProps) {
@@ -103,13 +107,13 @@ export function AdvancePaymentStep({
 
           <p className="mt-1 text-sm text-slate-500">
             Registra el anticipo obligatorio para recibir el equipo. Debe cubrir
-            al menos el 50% de la cotización.
+            {estimatedRange ? "al menos el 50% del máximo estimado por AI." : "al menos el 50% de la cotización."}
           </p>
         </div>
       </header>
 
       <div className="mt-7 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-5 sm:grid-cols-2">
-        <SummaryAmount label="Total de la cotización" amount={quotationTotal} />
+        {estimatedRange ? <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total estimado por AI</p><p className="mt-1 text-lg font-bold text-slate-950">{formatQuotationRange(estimatedRange)}</p></div> : <SummaryAmount label="Total de la cotización" amount={quotationTotal} />}
 
         <SummaryAmount
           label="Anticipo mínimo (50%)"
@@ -222,7 +226,7 @@ export function AdvancePaymentStep({
 
         <div className="grid gap-4 border-t border-slate-200 pt-5 md:grid-cols-2">
           <SummaryAmount label="Anticipo" amount={safeAmount} highlighted />
-          <SummaryAmount label="Saldo pendiente" amount={remainingBalance} />
+          {estimatedRange ? <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Saldo pendiente estimado</p><p className="mt-1 text-lg font-bold text-slate-950">{formatQuotationRange(getRemainingQuotationRange(estimatedRange, safeAmount))}</p><p className="mt-2 text-xs text-slate-500">El precio final se confirmará con la cotización del técnico.</p></div> : <SummaryAmount label="Saldo pendiente" amount={remainingBalance} />}
         </div>
       </div>
     </section>

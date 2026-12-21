@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AiQuotationReferences } from "@/features/employee/reception/components/ai-quotation-references";
 
 import {
   Calculator,
@@ -24,14 +25,14 @@ export type QuotationResponseItem = {
   laborAmount: number;
 };
 
-export type ReceptionQuotation = {
-  requestId: string;
-  technicianId: string;
-  technicianName: string;
-  quotedAt: string;
-  items: QuotationResponseItem[];
-  verificationToken: string;
-};
+import {
+  getQuotationItemRange,
+  getQuotationRange,
+  getSelectedQuotation,
+  formatQuotationRange,
+  type ReceptionQuotation,
+} from "@/features/quotations/lib/reception-quotation";
+export type { ReceptionQuotation } from "@/features/quotations/lib/reception-quotation";
 
 export type QuotationStepStatus =
   | "ready"
@@ -50,9 +51,14 @@ type QuotationStepProps = {
   repairs: QuotationRequestRepair[];
   status: QuotationStepStatus;
   quotation: ReceptionQuotation | null;
+  selectedRepairTypeIds: string[];
+  onRepairSelectionChange: (repairTypeId: string, selected: boolean) => void;
+  isConfirming?: boolean;
   errorMessage?: string | null;
   requestExpiresAt?: number | null;
   hasExpired?: boolean;
+  isQuotingWithAi?: boolean;
+  onQuoteWithAi: () => void;
   onSend: () => void;
   onCancelRequest: () => void;
   onRetry: () => void;
@@ -76,21 +82,39 @@ export function QuotationStep({
   repairs,
   status,
   quotation,
+  selectedRepairTypeIds,
+  onRepairSelectionChange,
+  isConfirming = false,
   errorMessage,
   requestExpiresAt = null,
   hasExpired = false,
+  isQuotingWithAi = false,
+  onQuoteWithAi,
   onSend,
   onCancelRequest,
   onRetry,
   onAccept,
   onReject,
 }: QuotationStepProps) {
+  if (isQuotingWithAi) {
+    return (
+      <section role="status" aria-busy="true" className="rounded-2xl border border-blue-200 bg-white p-10 text-center shadow-sm">
+        <LoaderCircle aria-hidden="true" className="mx-auto size-8 animate-spin text-blue-600" />
+        <h2 className="mt-5 text-xl font-semibold text-slate-950">Cotizando con AI</h2>
+        <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-slate-500">
+          Buscando referencias de refacciones y reparación para calcular el rango de cada problema reportado.
+        </p>
+      </section>
+    );
+  }
   if (status === "sending" || status === "waiting") {
     return (
       <WaitingForQuotation
         isSending={status === "sending"}
         expiresAt={requestExpiresAt}
         onCancel={onCancelRequest}
+        onQuoteWithAi={onQuoteWithAi}
+        isQuotingWithAi={isQuotingWithAi}
       />
     );
   }
@@ -103,6 +127,8 @@ export function QuotationStep({
         }
         onRetry={onRetry}
         hasExpired={hasExpired}
+        onQuoteWithAi={onQuoteWithAi}
+        isQuotingWithAi={isQuotingWithAi}
       />
     );
   }
@@ -121,6 +147,10 @@ export function QuotationStep({
       <ReceivedQuotation
         repairs={repairs}
         quotation={quotation}
+        selectedRepairTypeIds={selectedRepairTypeIds}
+        onRepairSelectionChange={onRepairSelectionChange}
+        isConfirming={isConfirming}
+        errorMessage={errorMessage}
         onAccept={onAccept}
         onReject={onReject}
       />
@@ -227,12 +257,16 @@ type WaitingForQuotationProps = {
   isSending: boolean;
   expiresAt: number | null;
   onCancel: () => void;
+  onQuoteWithAi: () => void;
+  isQuotingWithAi: boolean;
 };
 
 function WaitingForQuotation({
   isSending,
   expiresAt,
   onCancel,
+  onQuoteWithAi,
+  isQuotingWithAi,
 }: WaitingForQuotationProps) {
   return (
     <section
@@ -265,7 +299,7 @@ function WaitingForQuotation({
       </p>
 
       {!isSending && expiresAt !== null && Number.isFinite(expiresAt) ? (
-        <QuotationCountdown key={expiresAt} expiresAt={expiresAt} />
+        <QuotationCountdown key={expiresAt} expiresAt={expiresAt} onQuoteWithAi={onQuoteWithAi} isQuotingWithAi={isQuotingWithAi} />
       ) : null}
 
       <p className="mx-auto mt-5 max-w-lg rounded-lg bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
@@ -283,11 +317,12 @@ function WaitingForQuotation({
   );
 }
 
-function QuotationAIPlaceholder() {
+function QuotationAIButton({ onClick, disabled = false }: { onClick?: () => void; disabled?: boolean }) {
   return (
-    <p role="status" className="mt-5 text-sm font-semibold text-blue-600">
-      Cotizar con AI
-    </p>
+    <button type="button" onClick={onClick} disabled={disabled || !onClick}
+      className="mx-auto mt-5 flex min-h-10 w-fit items-center justify-center rounded px-2 text-sm font-semibold text-blue-600 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-wait disabled:opacity-60">
+      {disabled ? "Cotizando con AI..." : "Cotizar con AI"}
+    </button>
   );
 }
 
@@ -295,7 +330,7 @@ function getRemainingSeconds(expiresAt: number) {
   return Math.max(0, Math.ceil((expiresAt - Date.now()) / 1_000));
 }
 
-function QuotationCountdown({ expiresAt }: { expiresAt: number }) {
+function QuotationCountdown({ expiresAt, onQuoteWithAi, isQuotingWithAi }: { expiresAt: number; onQuoteWithAi: () => void; isQuotingWithAi: boolean }) {
   const [secondsRemaining, setSecondsRemaining] = useState(() =>
     getRemainingSeconds(expiresAt),
   );
@@ -327,7 +362,7 @@ function QuotationCountdown({ expiresAt }: { expiresAt: number }) {
   }, [expiresAt]);
 
   if (secondsRemaining === 0) {
-    return <QuotationAIPlaceholder />;
+    return <QuotationAIButton onClick={onQuoteWithAi} disabled={isQuotingWithAi} />;
   }
 
   const minutes = Math.floor(secondsRemaining / 60);
@@ -353,12 +388,16 @@ type QuotationErrorProps = {
   message: string;
   onRetry: () => void;
   hasExpired?: boolean;
+  onQuoteWithAi?: () => void;
+  isQuotingWithAi?: boolean;
 };
 
 function QuotationError({
   message,
   onRetry,
   hasExpired = false,
+  onQuoteWithAi,
+  isQuotingWithAi = false,
 }: QuotationErrorProps) {
   return (
     <section className="rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
@@ -374,11 +413,12 @@ function QuotationError({
         {message}
       </p>
 
-      {hasExpired ? <QuotationAIPlaceholder /> : null}
+      {hasExpired ? <QuotationAIButton onClick={onQuoteWithAi} disabled={isQuotingWithAi} /> : null}
 
       <button
         type="button"
         onClick={onRetry}
+        disabled={isQuotingWithAi}
         className="mt-6 h-10 rounded-lg bg-[var(--primary)] px-5 text-sm font-semibold text-white! transition hover:opacity-90"
       >
         Intentar nuevamente
@@ -390,6 +430,10 @@ function QuotationError({
 type ReceivedQuotationProps = {
   repairs: QuotationRequestRepair[];
   quotation: ReceptionQuotation;
+  selectedRepairTypeIds: string[];
+  onRepairSelectionChange: (repairTypeId: string, selected: boolean) => void;
+  isConfirming: boolean;
+  errorMessage?: string | null;
   onAccept: () => void;
   onReject: () => void;
 };
@@ -397,6 +441,10 @@ type ReceivedQuotationProps = {
 function ReceivedQuotation({
   repairs,
   quotation,
+  selectedRepairTypeIds,
+  onRepairSelectionChange,
+  isConfirming,
+  errorMessage,
   onAccept,
   onReject,
 }: ReceivedQuotationProps) {
@@ -404,10 +452,9 @@ function ReceivedQuotation({
     quotation.items.map((item) => [item.repairTypeId, item]),
   );
 
-  const total = quotation.items.reduce(
-    (sum, item) => sum + item.partsAmount + item.laborAmount,
-    0,
-  );
+  const selectedIds = new Set(selectedRepairTypeIds);
+  const selectedQuotation = getSelectedQuotation(quotation, selectedRepairTypeIds);
+  const total = getQuotationRange(selectedQuotation);
 
   return (
     <section className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
@@ -423,77 +470,127 @@ function ReceivedQuotation({
         <div>
           <h2 className="text-xl font-semibold text-slate-950">
             Cotización recibida
+            {quotation.source === "ai" && <span className="ml-3 inline-flex rounded-full bg-blue-50 px-2.5 py-1 align-middle text-xs font-semibold text-blue-700">Cotización por AI</span>}
           </h2>
 
           <p className="mt-1 text-sm text-slate-500">
-            Cotizada por {quotation.technicianName} ·{" "}
+            {quotation.source === "ai" ? "Estimación pendiente de validación del técnico" : `Cotizada por ${quotation.technicianName}`} ·{" "}
             {dateTimeFormatter.format(new Date(quotation.quotedAt))}
           </p>
         </div>
       </header>
 
+      <p className="mt-5 text-sm leading-6 text-slate-600">
+        Selecciona las reparaciones que acepta el cliente. El total y el anticipo
+        se calcularán con las seleccionadas.
+      </p>
+
       <div className="mt-6 overflow-hidden rounded-xl border border-slate-200">
         {repairs.map((repair, index) => {
           const item = quotationItemsByRepairType.get(repair.repairTypeId)!;
 
-          const itemTotal = item.partsAmount + item.laborAmount;
+          const itemTotal = getQuotationItemRange(item);
+          const isSelected = selectedIds.has(repair.repairTypeId);
+          const checkboxId = `quotation-repair-${repair.repairTypeId}`;
+          const detailsId = `${checkboxId}-details`;
 
           return (
             <article
               key={repair.repairTypeId}
-              className={`p-5 ${
+              className={`p-5 transition-colors ${isSelected ? "bg-white" : "bg-slate-50"} ${
                 index < repairs.length - 1 ? "border-b border-slate-200" : ""
               }`}
             >
-              <div className="flex items-start justify-between gap-6">
-                <div>
-                  <p className="font-semibold text-slate-950">
-                    {repair.repairTypeName}
-                  </p>
+              <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-6">
+                <label
+                  htmlFor={checkboxId}
+                  className={`flex min-h-11 items-start gap-3 ${isConfirming ? "cursor-wait" : "cursor-pointer"}`}
+                >
+                  <input
+                    id={checkboxId}
+                    type="checkbox"
+                    checked={isSelected}
+                    disabled={isConfirming}
+                    aria-describedby={detailsId}
+                    onChange={(event) =>
+                      onRepairSelectionChange(repair.repairTypeId, event.target.checked)
+                    }
+                    className="mt-0.5 size-5 shrink-0 rounded border-slate-300 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-wait"
+                  />
 
-                  <p className="mt-1 text-xs text-slate-500">
-                    {repair.categoryName}
-                  </p>
-                </div>
+                  <span>
+                    <span className="block font-semibold text-slate-950">
+                      {repair.repairTypeName}
+                    </span>
 
-                <p className="font-semibold text-slate-950">
-                  {currencyFormatter.format(itemTotal)}
+                    <span className="mt-1 block text-xs text-slate-500">
+                      {repair.categoryName}
+                    </span>
+                    {!isSelected && (
+                      <span className="mt-2 block text-xs font-medium text-slate-600">
+                        No incluida
+                      </span>
+                    )}
+                  </span>
+                </label>
+
+                <p className="font-semibold text-slate-950 sm:max-w-[55%] sm:text-right">
+                  {formatQuotationRange(itemTotal)}
                 </p>
               </div>
 
-              <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <dt className="text-slate-500">Refacciones</dt>
-                  <dd className="mt-1 font-medium text-slate-700">
-                    {currencyFormatter.format(item.partsAmount)}
-                  </dd>
-                </div>
+              <div id={detailsId}>
+                {"partsAmount" in item ? (
+                  <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <dt className="text-slate-500">Refacciones</dt>
+                      <dd className="mt-1 font-medium text-slate-700">
+                        {currencyFormatter.format(item.partsAmount)}
+                      </dd>
+                    </div>
 
-                <div>
-                  <dt className="text-slate-500">Mano de obra</dt>
-                  <dd className="mt-1 font-medium text-slate-700">
-                    {currencyFormatter.format(item.laborAmount)}
-                  </dd>
-                </div>
-              </dl>
+                    <div>
+                      <dt className="text-slate-500">Mano de obra</dt>
+                      <dd className="mt-1 font-medium text-slate-700">
+                        {currencyFormatter.format(item.laborAmount)}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <p className="mt-4 text-sm text-blue-700">
+                    Rango estimado total de esta reparación. El técnico confirmará
+                    el precio antes de enviar el equipo al taller.
+                  </p>
+                )}
+                {!("partsAmount" in item) && (
+                  <AiQuotationReferences references={item.references} />
+                )}
+              </div>
             </article>
           );
         })}
 
-        <div className="flex items-center justify-between bg-slate-50 px-5 py-4">
-          <p className="font-semibold text-slate-700">Total de la cotización</p>
+        <div aria-live="polite" aria-atomic="true" className="flex flex-col gap-3 bg-slate-50 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-semibold text-slate-700">Total de la cotización</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Seleccionadas: {selectedQuotation.items.length} de {repairs.length}
+            </p>
+          </div>
 
-          <p className="text-xl font-bold text-slate-950">
-            {currencyFormatter.format(total)}
+          <p className="text-xl font-bold text-slate-950 sm:max-w-[60%] sm:text-right">
+            {formatQuotationRange(total)}
           </p>
         </div>
       </div>
 
-      <footer className="mt-6 flex justify-end gap-3">
+      {errorMessage && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>}
+      <footer className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={onReject}
-          className="h-11 rounded-lg border border-red-300 bg-white px-5 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+          disabled={isConfirming}
+          className="min-h-11 rounded-lg border border-red-300 bg-white px-5 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-wait disabled:opacity-50"
         >
           Cliente rechaza
         </button>
@@ -501,7 +598,8 @@ function ReceivedQuotation({
         <button
           type="button"
           onClick={onAccept}
-          className="h-11 rounded-lg bg-[var(--primary)] px-5 text-sm font-semibold text-white! transition hover:opacity-90"
+          disabled={selectedQuotation.items.length === 0 || isConfirming}
+          className="min-h-11 rounded-lg bg-[var(--primary)] px-5 text-sm font-semibold text-white! transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Cliente acepta
         </button>

@@ -43,6 +43,8 @@ import {
 import { useEquipmentCatalog } from "@/features/employee/reception/hooks/use-equipment-catalog";
 import { useLiveQuotation } from "@/features/employee/reception/hooks/use-live-quotation";
 import { isCatalogId } from "@/features/equipment-catalog/lib/equipment-catalog";
+import { getQuotationRange, getSelectedQuotation } from "@/features/quotations/lib/reception-quotation";
+
 import type { RepairCategoryOption } from "@/features/employee/reception/queries/get-repair-catalog";
 
 export type CreateReceptionActionResult =
@@ -135,6 +137,11 @@ export function NewReceptionForm({
   const [modelQuery, setModelQuery] = useState("");
 
   const [repairs, setRepairs] = useState<ReceptionRepairDraft[]>([]);
+  const [repairSelection, setRepairSelection] = useState<{
+    quotationToken: string;
+    repairTypeIds: string[];
+  } | null>(null);
+  const [isConfirmingQuotation, setIsConfirmingQuotation] = useState(false);
 
   const [customer, setCustomer] = useState<CustomerInformation>({
     fullName: "",
@@ -207,11 +214,21 @@ export function NewReceptionForm({
     [repairTypeInformation, repairs],
   );
 
-  const quotationTotal =
-    liveQuotation.quotation?.items.reduce(
-      (total, item) => total + item.partsAmount + item.laborAmount,
-      0,
-    ) ?? 0;
+  const quotation = liveQuotation.quotation;
+  const selectedRepairTypeIds = quotation
+    ? repairSelection?.quotationToken === quotation.verificationToken
+      ? repairSelection.repairTypeIds
+      : quotation.items.map((item) => item.repairTypeId)
+    : [];
+  const selectedIds = new Set(selectedRepairTypeIds);
+  const selectedRepairs = quotationRepairs.filter((repair) =>
+    selectedIds.has(repair.repairTypeId),
+  );
+  const selectedQuotation = quotation
+    ? getSelectedQuotation(quotation, selectedRepairTypeIds)
+    : null;
+  const quotationRange = selectedQuotation ? getQuotationRange(selectedQuotation) : { minimumAmount: 0, maximumAmount: 0 };
+  const quotationTotal = quotationRange.maximumAmount;
 
   function scrollToTop() {
     window.scrollTo({
@@ -324,11 +341,11 @@ export function NewReceptionForm({
 
   function validateAdvancePayment() {
     if (!advancePayment.enabled) {
-      return null;
+      return "Registra el anticipo obligatorio para continuar.";
     }
 
     const amount = Number(advancePayment.amount);
-    const minimumAdvance = quotationTotal * 0.5;
+    const minimumAdvance = Math.ceil(Math.round(quotationTotal * 100) / 2) / 100;
 
     if (!Number.isFinite(amount) || amount <= 0) {
       return "Ingresa un monto de anticipo válido.";
@@ -391,6 +408,10 @@ export function NewReceptionForm({
   }
 
   async function handlePrevious() {
+    if (isSubmitting || isConfirmingQuotation) {
+      return;
+    }
+
     if (currentStep === "customer") {
       await liveQuotation.resetQuotation();
       changeStep("repairs");
@@ -421,6 +442,8 @@ export function NewReceptionForm({
     }
 
     setStepError(null);
+    setRepairSelection(null);
+    setAdvancePayment(createInitialAdvancePayment());
 
     await liveQuotation.sendRequest({
       equipment,
@@ -428,14 +451,56 @@ export function NewReceptionForm({
     });
   }
 
-  async function handleAcceptQuotation() {
-    const accepted = await liveQuotation.acceptQuotation();
-
-    if (!accepted) {
+  function handleRepairSelectionChange(repairTypeId: string, selected: boolean) {
+    if (
+      !quotation ||
+      isConfirmingQuotation ||
+      isSubmitting ||
+      !quotation.items.some((item) => item.repairTypeId === repairTypeId)
+    ) {
       return;
     }
 
-    changeStep("customer");
+    setRepairSelection((current) => {
+      const ids = new Set(
+        current?.quotationToken === quotation.verificationToken
+          ? current.repairTypeIds
+          : quotation.items.map((item) => item.repairTypeId),
+      );
+
+      if (selected) ids.add(repairTypeId);
+      else ids.delete(repairTypeId);
+
+      return {
+        quotationToken: quotation.verificationToken,
+        repairTypeIds: quotation.items
+          .filter((item) => ids.has(item.repairTypeId))
+          .map((item) => item.repairTypeId),
+      };
+    });
+    setAdvancePayment(createInitialAdvancePayment());
+    setStepError(null);
+    setSubmissionError(null);
+  }
+
+  async function handleAcceptQuotation() {
+    if (isConfirmingQuotation || isSubmitting) {
+      return;
+    }
+
+    if (!selectedQuotation || selectedQuotation.items.length === 0) {
+      setStepError("Selecciona al menos una reparación para continuar.");
+      return;
+    }
+
+    setIsConfirmingQuotation(true);
+
+    try {
+      const accepted = await liveQuotation.acceptQuotation();
+      if (accepted) changeStep("customer");
+    } finally {
+      setIsConfirmingQuotation(false);
+    }
   }
 
   function clearReceptionValues() {
@@ -443,6 +508,7 @@ export function NewReceptionForm({
     setBrandQuery("");
     setModelQuery("");
     setRepairs([]);
+    setRepairSelection(null);
     setCustomer({
       fullName: "",
       phone: "",
@@ -456,17 +522,28 @@ export function NewReceptionForm({
   }
 
   async function handleRejectQuotation() {
-    const rejected = await liveQuotation.rejectQuotation();
-
-    if (!rejected) {
+    if (isConfirmingQuotation || isSubmitting) {
       return;
     }
 
-    clearReceptionValues();
-    changeStep("equipment");
+    setIsConfirmingQuotation(true);
+
+    try {
+      const rejected = await liveQuotation.rejectQuotation();
+      if (rejected) {
+        clearReceptionValues();
+        changeStep("equipment");
+      }
+    } finally {
+      setIsConfirmingQuotation(false);
+    }
   }
 
   async function handleEditStep(step: ReceptionStepId) {
+    if (isSubmitting || isConfirmingQuotation) {
+      return;
+    }
+
     if (step === "equipment" || step === "repairs" || step === "quotation") {
       await liveQuotation.resetQuotation();
     }
@@ -478,7 +555,9 @@ export function NewReceptionForm({
     if (
       !liveQuotation.quotation ||
       !liveQuotation.requestToken ||
-      !liveQuotation.responseToken
+      !liveQuotation.responseToken ||
+      !selectedQuotation ||
+      selectedQuotation.items.length === 0
     ) {
       setSubmissionError(
         "La cotización ya no es válida. Solicita una nueva cotización.",
@@ -516,7 +595,10 @@ export function NewReceptionForm({
       const formData = new FormData();
 
       formData.set("equipment", JSON.stringify(equipment));
-      formData.set("repairs", JSON.stringify(repairs));
+      formData.set("repairs", JSON.stringify(
+        repairs.filter((repair) => selectedIds.has(repair.repairTypeId)),
+      ));
+      formData.set("selectedRepairTypeIds", JSON.stringify(selectedRepairTypeIds));
 
       formData.set(
         "customer",
@@ -576,6 +658,8 @@ export function NewReceptionForm({
       <ReceptionSuccess
         branchName={branchName}
         result={createdReception}
+        quotation={selectedQuotation ?? undefined}
+        advanceAmount={Number(advancePayment.amount || 0)}
         onStartNewReception={() => {
           void handleStartNewReception();
         }}
@@ -667,9 +751,14 @@ export function NewReceptionForm({
           repairs={quotationRepairs}
           status={liveQuotation.status}
           quotation={liveQuotation.quotation}
+          selectedRepairTypeIds={selectedRepairTypeIds}
+          onRepairSelectionChange={handleRepairSelectionChange}
+          isConfirming={isConfirmingQuotation}
           errorMessage={liveQuotation.errorMessage}
           requestExpiresAt={liveQuotation.request?.expiresAt ?? null}
           hasExpired={liveQuotation.hasExpired}
+          isQuotingWithAi={liveQuotation.isQuotingWithAi}
+          onQuoteWithAi={() => { void liveQuotation.quoteWithAi(); }}
           onSend={() => {
             void handleSendQuotation();
           }}
@@ -721,6 +810,7 @@ export function NewReceptionForm({
       {currentStep === "advancePayment" && (
         <AdvancePaymentStep
           quotationTotal={quotationTotal}
+          estimatedRange={liveQuotation.quotation?.source === "ai" ? quotationRange : undefined}
           value={advancePayment}
           onChange={(value) => {
             setAdvancePayment(value);
@@ -729,12 +819,12 @@ export function NewReceptionForm({
         />
       )}
 
-      {currentStep === "summary" && liveQuotation.quotation && (
+      {currentStep === "summary" && selectedQuotation && (
         <ReceptionSummaryStep
           branchName={branchName}
           equipment={equipment}
-          repairs={quotationRepairs}
-          quotation={liveQuotation.quotation}
+          repairs={selectedRepairs}
+          quotation={selectedQuotation}
           customer={customer}
           physicalCondition={physicalCondition}
           security={security}

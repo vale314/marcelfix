@@ -208,7 +208,14 @@ export async function getEmployeeDeliveryDetail(
     let branchReceivedBy: string | null = null;
     let branchReceivedAt: string | null = null;
     if (!row && section === "receipt") {
-      // La URL de recepción permanece disponible después de confirmar la llegada.
+      // La URL de recepción permanece disponible después de una llegada física.
+      // Las recepciones de IA rechazadas sin viajar solo pertenecen a Entregas.
+      const arrival = await supabase.from("traslados").select("id")
+        .eq("folio_id", folioId).eq("sucursal_id", branch.id)
+        .eq("direccion", "taller_a_sucursal").not("recibido_en", "is", null)
+        .abortSignal(AbortSignal.timeout(12_000)).maybeSingle();
+      if (arrival.error) throw new Error("Recepción incompleta.");
+      if (!arrival.data) return { status: "not_found" };
       const received = await supabase.from("folios_entregas_sucursal_v1")
         .select(`${detailSelection}, listo_desde, ${financialSelection}`).eq("id", folioId).eq("sucursal_id", branch.id)
         .abortSignal(AbortSignal.timeout(12_000)).maybeSingle().overrideTypes<DeliveryRow, { merge: false }>();

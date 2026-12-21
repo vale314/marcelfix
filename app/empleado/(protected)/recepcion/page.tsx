@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   title: "Nueva recepción",
 };
 
+export const maxDuration = 180;
+
 export default async function NewReceptionPage() {
   const [branch, catalog] = await Promise.all([
     getEmployeeSessionBranch(),

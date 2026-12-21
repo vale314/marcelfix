@@ -10,6 +10,7 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type VerifiedLiveQuotationResponse = {
+  source: "technician";
   requestId: string;
   technicianId: string;
   technicianName: string;
@@ -137,6 +138,7 @@ export async function verifyLiveQuotationResponse(
     return {
       status: "success",
       quotation: {
+        source: "technician" as const,
         requestId: response.requestId,
         technicianId: technician.id,
         technicianName: technician.nombre_completo,

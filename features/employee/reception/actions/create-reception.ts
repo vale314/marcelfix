@@ -4,11 +4,12 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
 import type { CreatedReceptionResult } from "@/features/employee/reception/components/reception-success";
+import type { LiveQuotationRequestPayload } from "@/features/quotations/lib/live-quotation-protocol";
 import { getEmployeeSessionBranch } from "@/features/employee/auth/queries/get-employee-session-branch";
 import {
-  getLiveQuotationTokenDigest,
-  verifyLiveQuotationRequestToken,
-  verifyLiveQuotationResponseToken,
+  verifyReceptionRequestToken,
+  verifyReceptionTechnicalQuotation,
+  verifyAiReceptionQuotationToken,
 } from "@/lib/security/live-quotation-token";
 import { hashAccessCode, isValidAccessCode } from "@/lib/security/access-code";
 import { encryptSensitiveValue } from "@/lib/security/sensitive-data";
@@ -88,6 +89,40 @@ function parseJsonField(formData: FormData, fieldName: string) {
       "La información enviada no tiene un formato válido.",
     );
   }
+}
+
+function parseSelectedRepairs(
+  formData: FormData,
+  repairs: LiveQuotationRequestPayload["repairs"],
+): LiveQuotationRequestPayload["repairs"] {
+  const fieldName = "selectedRepairTypeIds";
+  const values = formData.getAll(fieldName);
+
+  // Los formularios abiertos antes de esta actualización aceptaban el lote completo.
+  if (values.length === 0) {
+    return repairs;
+  }
+
+  if (values.length !== 1 || typeof values[0] !== "string" || values[0].length > 10_000) {
+    throw new ReceptionValidationError("La selección de reparaciones no es válida.");
+  }
+
+  const selectedIds = parseJsonField(formData, fieldName);
+  if (!Array.isArray(selectedIds) || selectedIds.length === 0) {
+    throw new ReceptionValidationError("Selecciona al menos una reparación para continuar.");
+  }
+
+  const allowedIds = new Set(repairs.map((repair) => repair.repairTypeId));
+  if (
+    selectedIds.length > repairs.length ||
+    selectedIds.some((id) => typeof id !== "string" || !allowedIds.has(id)) ||
+    new Set(selectedIds).size !== selectedIds.length
+  ) {
+    throw new ReceptionValidationError("La selección no corresponde con las reparaciones cotizadas.");
+  }
+
+  const selected = new Set<string>(selectedIds);
+  return repairs.filter((repair) => selected.has(repair.repairTypeId));
 }
 
 function getStringField(
@@ -370,7 +405,7 @@ function parseAdvancePayment(
   );
 
   if (!enabled) {
-    return null;
+    throw new ReceptionValidationError("Registra el anticipo obligatorio para continuar.");
   }
 
   const rawAmount = value.amount;
@@ -380,7 +415,7 @@ function parseAdvancePayment(
   }
 
   const amount = roundCurrency(Number(rawAmount));
-  const minimumAdvance = roundCurrency(quotationTotal * 0.5);
+  const minimumAdvance = Math.ceil(Math.round(quotationTotal * 100) / 2) / 100;
 
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new ReceptionValidationError("El monto del anticipo no es válido.");
@@ -493,6 +528,8 @@ async function getExistingReception(
   supabase: AdminClient,
   folioId: string,
   branchId: string,
+  expectedAi: boolean,
+  expectedRepairTypeIds: readonly string[],
 ): Promise<CreatedReceptionResult | null> {
   const { data: folio, error: folioError } = await supabase
     .from("folios")
@@ -525,6 +562,26 @@ async function getExistingReception(
   }
 
   const repairRows = repairs ?? [];
+  if (repairRows.length === 0) {
+    throw new Error("La recepción existente no contiene reparaciones.");
+  }
+  const expectedIds = new Set(expectedRepairTypeIds);
+  if (
+    repairRows.length !== expectedIds.size ||
+    repairRows.some((repair) => !expectedIds.has(repair.tipo_reparacion_id))
+  ) {
+    throw new ReceptionValidationError(
+      "Este folio ya fue registrado con otra selección de reparaciones. Consulta la recepción guardada.",
+    );
+  }
+  const { data: estimates, error: estimatesError } = await supabase
+    .from("estimaciones_ia")
+    .select("reparacion_id")
+    .in("reparacion_id", repairRows.map(repair => repair.id));
+  if (estimatesError) throw estimatesError;
+  if (expectedAi ? estimates?.length !== repairRows.length : (estimates?.length ?? 0) !== 0) {
+    throw new ReceptionValidationError("Este folio ya fue registrado con un origen de cotización diferente. Consulta la recepción guardada.");
+  }
 
   const repairTypeIds = [
     ...new Set(repairRows.map((repair) => repair.tipo_reparacion_id)),
@@ -581,6 +638,7 @@ export async function createReception(
 ): Promise<CreateReceptionResult> {
   let supabase: AdminClient | null = null;
   const uploadedPhotographPaths: string[] = [];
+  let rpcMayHaveCommitted = false;
 
   try {
     const branch = await getEmployeeSessionBranch();
@@ -601,57 +659,25 @@ export async function createReception(
       throw new ReceptionValidationError("La cotización no es válida.");
     }
 
-    const request = verifyLiveQuotationRequestToken(requestToken);
-
-    const response = verifyLiveQuotationResponseToken(responseToken);
-
+    const request = verifyReceptionRequestToken(requestToken);
     if (!request || request.branchId !== branch.id) {
-      throw new ReceptionValidationError(
-        "La solicitud de cotización ya no es válida o expiró.",
-      );
+      throw new ReceptionValidationError("La recepción ya no es válida o expiró. Solicita una nueva cotización.");
     }
-
-    if (!response) {
-      throw new ReceptionValidationError(
-        "La respuesta del técnico ya no es válida o expiró.",
-      );
+    const technical = verifyReceptionTechnicalQuotation(requestToken, responseToken);
+    const ai = technical ? null : verifyAiReceptionQuotationToken(responseToken, requestToken);
+    if (!technical && !ai) {
+      throw new ReceptionValidationError("La cotización no corresponde con esta recepción o expiró.");
     }
-
-    if (
-      response.requestId !== request.requestId ||
-      response.branchId !== request.branchId ||
-      response.requestTokenDigest !== getLiveQuotationTokenDigest(requestToken)
-    ) {
-      throw new ReceptionValidationError(
-        "La respuesta del técnico no corresponde con esta recepción.",
-      );
-    }
-
-    const requestedRepairTypeIds = new Set(
-      request.repairs.map((repair) => repair.repairTypeId),
-    );
-
-    const quotedItemsByRepairType = new Map(
-      response.items.map((item) => [item.repairTypeId, item]),
-    );
-
-    if (
-      requestedRepairTypeIds.size !== quotedItemsByRepairType.size ||
-      [...requestedRepairTypeIds].some(
-        (repairTypeId) => !quotedItemsByRepairType.has(repairTypeId),
-      )
-    ) {
-      throw new ReceptionValidationError(
-        "La cotización no contiene exactamente todas las reparaciones.",
-      );
-    }
-
-    const quotationTotal = roundCurrency(
-      response.items.reduce(
-        (total, item) => total + item.partsAmount + item.laborAmount,
-        0,
-      ),
-    );
+    const selectedRepairs = parseSelectedRepairs(formData, request.repairs);
+    const selectedRepairTypeIds = selectedRepairs.map((repair) => repair.repairTypeId);
+    const selectedIds = new Set(selectedRepairTypeIds);
+    const quotationTotal = technical
+      ? technical.response.items
+          .filter((item) => selectedIds.has(item.repairTypeId))
+          .reduce((total, item) => total + Math.round(item.partsAmount * 100) + Math.round(item.laborAmount * 100), 0) / 100
+      : ai!.estimate.items
+          .filter((item) => selectedIds.has(item.repairTypeId))
+          .reduce((total, item) => total + Math.round(item.maximumAmount * 100), 0) / 100;
 
     const customer = parseCustomer(formData);
 
@@ -696,6 +722,8 @@ export async function createReception(
       supabase,
       request.requestId,
       branch.id,
+      ai !== null,
+      selectedRepairTypeIds,
     );
 
     if (existingReception) {
@@ -779,28 +807,24 @@ export async function createReception(
       });
     }
 
-    const repairRows = request.repairs.map((repair) => {
-      const quotedItem = quotedItemsByRepairType.get(repair.repairTypeId);
-
-      if (!quotedItem) {
-        throw new ReceptionValidationError(
-          "Falta la cotización de una reparación.",
-        );
-      }
-
+    const repairRows = selectedRepairs.map((repair) => {
+      const quoted = technical?.response.items.find(item => item.repairTypeId === repair.repairTypeId);
+      const estimated = ai?.estimate.items.find(item => item.repairTypeId === repair.repairTypeId);
       return {
         repair_type_id: repair.repairTypeId,
         problem_description: repair.problemDescription,
-        parts_amount: quotedItem.partsAmount,
-        labor_amount: quotedItem.laborAmount,
+        ...(quoted ? { parts_amount: quoted.partsAmount, labor_amount: quoted.laborAmount } : {
+          minimum_amount: estimated!.minimumAmount,
+          maximum_amount: estimated!.maximumAmount,
+          confidence: estimated!.confidence,
+        }),
       };
     });
 
-    const { data, error } = await supabase.rpc("crear_recepcion_v1", {
+    const sharedArgs = {
       p_folio_id: request.requestId,
       p_sucursal_id: branch.id,
       p_empleado_id: employee.id,
-      p_tecnico_id: response.technicianId,
 
       p_cliente: {
         full_name: customer.fullName,
@@ -829,17 +853,35 @@ export async function createReception(
       p_seguridad: encryptedSecurity,
       p_fotografias: photographRows,
       p_anticipo: advancePayment,
-      p_cotizado_en: response.quotedAt,
-    });
+    };
+    rpcMayHaveCommitted = true;
+    const { data, error } = technical
+      ? await supabase.rpc("crear_recepcion_v1", {
+          ...sharedArgs, p_tecnico_id: technical.response.technicianId,
+          p_cotizado_en: technical.response.quotedAt,
+        })
+      : await supabase.rpc("crear_recepcion_ia_v1", {
+          ...sharedArgs, p_estimado_en: ai!.estimate.quotedAt,
+        });
 
     if (error) {
-      await removeUploadedPhotographs(supabase, uploadedPhotographPaths);
+      // Un error de transporte puede llegar después del commit. Primero se
+      // recupera el folio; sus fotografías deben conservarse en ese caso.
+      const persisted = await getExistingReception(supabase, request.requestId, branch.id, ai !== null, selectedRepairTypeIds);
+      if (persisted) return { status: "success", result: persisted };
+      const confirmedRollback = /^(?:P0001|22[A-Z0-9]{3}|23[A-Z0-9]{3}|42[A-Z0-9]{3})$/.test(error.code);
+      if (confirmedRollback) {
+        rpcMayHaveCommitted = false;
+        await removeUploadedPhotographs(supabase, uploadedPhotographPaths);
+      }
 
       console.error("Error al registrar recepción:", error);
 
       return {
         status: "error",
-        message: "No fue posible registrar la recepción. Inténtalo nuevamente.",
+        message: confirmedRollback
+          ? "No fue posible registrar la recepción. Inténtalo nuevamente."
+          : "No fue posible confirmar el resultado. Reintenta esta misma recepción para recuperar el folio si quedó guardado.",
       };
     }
 
@@ -855,20 +897,19 @@ export async function createReception(
         "La recepción fue creada, pero la respuesta del RPC no es válida:",
         data,
       );
+    }
 
-      const persistedReception = await getExistingReception(
-        supabase,
-        request.requestId,
-        branch.id,
-      );
+    // El RPC también puede devolver un folio creado por un envío simultáneo.
+    // Se confirma la selección persistida antes de anunciar éxito o imprimirla.
+    const persistedReception = await getExistingReception(
+      supabase,
+      request.requestId,
+      branch.id,
+      ai !== null,
+      selectedRepairTypeIds,
+    );
 
-      if (persistedReception) {
-        return {
-          status: "success",
-          result: persistedReception,
-        };
-      }
-
+    if (!persistedReception) {
       return {
         status: "error",
         message:
@@ -876,15 +917,20 @@ export async function createReception(
       };
     }
 
-    revalidatePath("/empleado");
-    revalidatePath("/admin/equipos");
+    try {
+      revalidatePath("/empleado");
+      revalidatePath("/admin/equipos");
+      if (ai) revalidatePath("/tecnico/cotizaciones");
+    } catch {
+      console.error("La recepción se guardó, pero no fue posible actualizar las vistas.");
+    }
 
     return {
       status: "success",
-      result,
+      result: persistedReception,
     };
   } catch (error) {
-    if (supabase && uploadedPhotographPaths.length > 0) {
+    if (supabase && uploadedPhotographPaths.length > 0 && !rpcMayHaveCommitted) {
       await removeUploadedPhotographs(supabase, uploadedPhotographPaths);
     }
 

@@ -7,6 +7,7 @@ import { EmployeeFolioSummaryView } from "@/features/employee/repairs/components
 import { getAdminFolioPhysicalCondition } from "@/features/admin/equipment/queries/get-admin-folio-physical-condition";
 import { getAdminFolioSecurity } from "@/features/admin/equipment/queries/get-admin-folio-security";
 import { getAdminFolioSummary } from "@/features/admin/equipment/queries/get-admin-folio-summary";
+import { getAdminFolioTicket } from "@/features/printing/actions/get-folio-ticket";
 
 export const metadata: Metadata = {
   title: "Detalle del equipo",
@@ -130,6 +131,7 @@ export default async function AdminFolioPage({
           activeTab={activeTab}
           navigation={{ listHref: "/admin/equipos", listLabel: "Volver a equipos", folioHref: `/admin/equipos/${result.data.id}` }}
           revealSecurityFieldAction={revealAdminFolioSecurityField}
+          loadTicketAction={getAdminFolioTicket}
           physicalCondition={
             physicalResult?.status === "success" ? physicalResult.data : null
           }

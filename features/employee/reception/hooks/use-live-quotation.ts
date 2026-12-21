@@ -3,6 +3,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { createAiReceptionQuotation } from "@/features/employee/reception/actions/create-ai-reception-quotation";
 import { createLiveQuotationClosure } from "@/features/employee/reception/actions/create-live-quotation-closure";
 import { createLiveQuotationRequest } from "@/features/employee/reception/actions/create-live-quotation-request";
 import { verifyLiveQuotationResponse } from "@/features/employee/reception/actions/verify-live-quotation-response";
@@ -46,6 +47,8 @@ export type UseLiveQuotationResult = {
   quotation: ReceptionQuotation | null;
   errorMessage: string | null;
   hasExpired: boolean;
+  isQuotingWithAi: boolean;
+  quoteWithAi: () => Promise<void>;
   sendRequest: (input: LiveQuotationRequestInput) => Promise<void>;
   retry: () => Promise<void>;
   cancelRequest: () => Promise<void>;
@@ -115,6 +118,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [hasExpired, setHasExpired] = useState(false);
+  const [isQuotingWithAi, setIsQuotingWithAi] = useState(false);
 
   const requestChannelRef = useRef<RealtimeChannel | null>(null);
 
@@ -169,6 +173,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
     setQuotation(null);
     setErrorMessage(null);
     setHasExpired(false);
+    setIsQuotingWithAi(false);
   }, []);
 
   const publishClosure = useCallback(
@@ -414,10 +419,8 @@ export function useLiveQuotation(): UseLiveQuotationResult {
           requestClosedRef.current = true;
           operationIdRef.current += 1;
 
-          requestTokenRef.current = null;
           responseTokenRef.current = null;
 
-          setRequestToken(null);
           setResponseToken(null);
           setStatus("error");
           setHasExpired(true);
@@ -507,7 +510,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
       return false;
     }
 
-    const result = await publishClosure("customer_rejected");
+    const result = quotation.source === "ai" ? { success: true as const } : await publishClosure("customer_rejected");
 
     if (!result.success) {
       setErrorMessage(result.message);
@@ -539,7 +542,7 @@ export function useLiveQuotation(): UseLiveQuotationResult {
       return false;
     }
 
-    const result = await publishClosure("accepted");
+    const result = quotation.source === "ai" ? { success: true as const } : await publishClosure("accepted");
 
     if (!result.success) {
       setErrorMessage(result.message);
@@ -561,6 +564,41 @@ export function useLiveQuotation(): UseLiveQuotationResult {
      */
     return true;
   }, [cleanupChannels, clearExpirationTimer, publishClosure, quotation]);
+
+  const quoteWithAi = useCallback(async () => {
+    const token = requestTokenRef.current;
+    if (!token || !request || request.expiresAt > Date.now() || isQuotingWithAi) return;
+    const operationId = ++operationIdRef.current;
+    requestClosedRef.current = true;
+    clearExpirationTimer();
+    await cleanupChannels();
+    if (!mountedRef.current || operationIdRef.current !== operationId) return;
+    setIsQuotingWithAi(true);
+    setErrorMessage(null);
+    try {
+      const result = await createAiReceptionQuotation({ requestToken: token });
+      if (!mountedRef.current || operationIdRef.current !== operationId) return;
+      if (result.status !== "success") {
+        setErrorMessage(result.message);
+        setStatus("error");
+        setHasExpired(true);
+        return;
+      }
+      responseTokenRef.current = result.quotation.verificationToken;
+      setResponseToken(result.quotation.verificationToken);
+      setQuotation(result.quotation);
+      setStatus("received");
+      setHasExpired(false);
+    } catch {
+      if (mountedRef.current && operationIdRef.current === operationId) {
+        setErrorMessage("No fue posible cotizar con AI. Inténtalo nuevamente.");
+        setStatus("error");
+        setHasExpired(true);
+      }
+    } finally {
+      if (mountedRef.current && operationIdRef.current === operationId) setIsQuotingWithAi(false);
+    }
+  }, [cleanupChannels, clearExpirationTimer, isQuotingWithAi, request]);
 
   const resetQuotation = useCallback(async () => {
     operationIdRef.current += 1;
@@ -594,6 +632,8 @@ export function useLiveQuotation(): UseLiveQuotationResult {
     quotation,
     errorMessage,
     hasExpired,
+    isQuotingWithAi,
+    quoteWithAi,
     sendRequest,
     retry,
     cancelRequest,

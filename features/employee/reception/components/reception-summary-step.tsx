@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { FormEvent, ReactNode } from "react";
+import { AiQuotationReferences } from "@/features/employee/reception/components/ai-quotation-references";
 
 import type {
   AdvancePaymentInformation,
@@ -31,6 +32,8 @@ import type {
   SecurityInformation,
 } from "@/features/employee/reception/components/security-information-step";
 import type { ReceptionStepId } from "@/features/employee/reception/components/reception-progress";
+
+import { getQuotationItemRange, getQuotationRange, formatQuotationRange, getRemainingQuotationRange } from "@/features/quotations/lib/reception-quotation";
 
 type ReceptionSummaryStepProps = {
   branchName: string;
@@ -87,16 +90,13 @@ export function ReceptionSummaryStep({
     quotation.items.map((item) => [item.repairTypeId, item]),
   );
 
-  const quotationTotal = quotation.items.reduce(
-    (total, item) => total + item.partsAmount + item.laborAmount,
-    0,
-  );
+  const quotationRange = getQuotationRange(quotation);
 
   const advanceAmount = advancePayment.enabled
     ? Number(advancePayment.amount || 0)
     : 0;
 
-  const remainingBalance = Math.max(quotationTotal - advanceAmount, 0);
+  const remainingBalance = getRemainingQuotationRange(quotationRange, advanceAmount);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -199,15 +199,15 @@ export function ReceptionSummaryStep({
             );
 
             const repairTotal = quotationItem
-              ? quotationItem.partsAmount + quotationItem.laborAmount
-              : 0;
+              ? getQuotationItemRange(quotationItem)
+              : { minimumAmount: 0, maximumAmount: 0 };
 
             return (
               <article
                 key={repair.repairTypeId}
                 className="rounded-xl border border-slate-200 bg-slate-50 p-4"
               >
-                <div className="flex items-start justify-between gap-5">
+                <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-5">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">
                       Reparación {String(index + 1).padStart(2, "0")}
@@ -222,35 +222,36 @@ export function ReceptionSummaryStep({
                     </p>
                   </div>
 
-                  <p className="font-semibold text-slate-950">
-                    {currencyFormatter.format(repairTotal)}
+                  <p className="font-semibold text-slate-950 sm:max-w-[55%] sm:text-right">
+                    {formatQuotationRange(repairTotal)}
                   </p>
                 </div>
 
                 <p className="mt-3 text-sm leading-6 text-slate-600">
                   {repair.problemDescription}
                 </p>
+                {quotationItem && "references" in quotationItem && <AiQuotationReferences references={quotationItem.references} />}
               </article>
             );
           })}
         </div>
 
-        <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-5">
+        <div className="mt-5 flex flex-col gap-4 border-t border-slate-200 pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Técnico
+              {quotation.source === "ai" ? "Origen de la cotización" : "Técnico"}
             </p>
 
             <p className="mt-1 text-sm font-semibold text-slate-700">
-              {quotation.technicianName}
+              {quotation.source === "ai" ? "Cotización por AI · pendiente de validación del técnico" : quotation.technicianName}
             </p>
           </div>
 
-          <div className="text-right">
+          <div className="sm:max-w-[60%] sm:text-right">
             <p className="text-sm font-semibold text-slate-600">Total</p>
 
             <p className="mt-1 text-2xl font-bold text-slate-950">
-              {currencyFormatter.format(quotationTotal)}
+              {formatQuotationRange(quotationRange)}
             </p>
           </div>
         </div>
@@ -366,15 +367,15 @@ export function ReceptionSummaryStep({
             />
 
             <InformationItem
-              label="Saldo pendiente"
-              value={currencyFormatter.format(remainingBalance)}
+              label={quotation.source === "ai" ? "Saldo pendiente estimado" : "Saldo pendiente"}
+              value={formatQuotationRange(remainingBalance)}
             />
           </div>
         ) : (
           <p className="text-sm text-slate-600">
             No se registrará anticipo. El saldo pendiente será de{" "}
             <span className="font-semibold text-slate-950">
-              {currencyFormatter.format(quotationTotal)}
+              {formatQuotationRange(quotationRange)}
             </span>
             .
           </p>
